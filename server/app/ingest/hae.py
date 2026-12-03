@@ -131,6 +131,11 @@ def _number(value: Any) -> float | None:
     return number if math.isfinite(number) else None
 
 
+def _convert(value: float, factor: float) -> float:
+    """Unit conversion; converted values are rounded to 3 decimals (kJ → kcal noise)."""
+    return value if factor == 1.0 else round(value * factor, 3)
+
+
 def parse_time(value: Any) -> datetime | None:
     """HAE timestamp → aware datetime (offset kept); ``None`` if malformed."""
     if not isinstance(value, str):
@@ -215,7 +220,7 @@ def _parse_metric(metric: Mapping[str, Any], out: ParsedPayload, tz: ZoneInfo) -
                 "metric": internal,
                 "start": ts,
                 "end": ts,
-                "value": value * factor,
+                "value": _convert(value, factor),
                 "unit": unit,
                 "source": SOURCE,
                 "source_id": _key(name, _utc_iso(ts), _source_name(point.get("source"))),
@@ -360,7 +365,7 @@ def _parse_workout(workout: Mapping[str, Any], out: ParsedPayload) -> None:
     for key in ("activeEnergyBurned", "activeEnergy"):
         qty = _quantity(workout.get(key))
         if qty is not None and qty[1] in ENERGY_UNITS:
-            energy = qty[0] * ENERGY_UNITS[qty[1]]
+            energy = _convert(qty[0], ENERGY_UNITS[qty[1]])
             break
         if qty is not None:
             out.rejected_units.add((f"workout.{key}", qty[1]))
@@ -378,7 +383,7 @@ def _parse_workout(workout: Mapping[str, Any], out: ParsedPayload) -> None:
     dist = _quantity(workout.get("distance"))
     if dist is not None:
         if dist[1] in DISTANCE_UNITS:
-            distance = dist[0] * DISTANCE_UNITS[dist[1]]
+            distance = _convert(dist[0], DISTANCE_UNITS[dist[1]])
         else:
             out.rejected_units.add(("workout.distance", dist[1]))
 
