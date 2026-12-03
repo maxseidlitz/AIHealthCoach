@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     ingest_token: SecretStr | None = None
     # Bearer token for /mcp; shorter than 32 characters counts as unset (-> 503).
     mcp_token: SecretStr | None = None
-    # Bearer token for /api/* (M4; M5 adds the session login); shorter than 32 chars -> 503.
+    # Bearer token for /api/* (scripts, tests; the PWA uses the session cookie); < 32 chars -> 503.
     api_token: SecretStr | None = None
     # Optional comma-separated Host header values ("host" or "host:*"); when set, the MCP SDK's
     # DNS-rebinding host check is enabled for exactly these hosts (see app.mcp_server).
@@ -40,9 +40,12 @@ class Settings(BaseSettings):
     caldav_calendars: str = ""
     work_calendars: str = ""
 
-    # PWA login
+    # PWA login (ADR 0004): Argon2 hash of the single password; HMAC key of the session cookie
+    # (shorter than 32 characters counts as unset -> login answers 503).
     app_password_hash: SecretStr | None = None
     session_secret: SecretStr | None = None
+    # Directory of the built PWA served at "/" (empty or missing -> not served).
+    web_dist_dir: str = "/app/web"
 
     # Push
     vapid_public_key: str | None = None
