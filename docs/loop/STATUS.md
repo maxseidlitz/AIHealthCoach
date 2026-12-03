@@ -5,7 +5,7 @@
 | M0 Repo, Compose, Config, DB, Seed, CI | merged | claude/m0-foundation | #1 | 2 |
 | M1 Analytik + Regeln | merged (mit #3) | claude/m1-analytics | #2, #3 | 2 |
 | M2 Ingest HAE + Check-ins + CalDAV | merged | claude/m2-ingest | #3 | 2 |
-| M3 Tool-Registry + MCP | review_ready | claude/m3-tools | (PR folgt) | 2 |
+| M3 Tool-Registry + MCP | review_ready | claude/m3-tools | #4 | 2 |
 | M4 Coach-API | offen | – | – | 0 |
 | M5 PWA | offen | – | – | 0 |
 | M6 Agent-Jobs + Push | offen | – | – | 0 |
