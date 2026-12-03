@@ -20,6 +20,8 @@ from app.db.models import Setting
 DEFAULTS: dict[str, Any] = {
     "share_daily_data": True,
     "mcp_write_tools": True,
+    # Maximum Anthropic calls per local day (every call counts, tool rounds included).
+    "llm_daily_limit": 60,
 }
 
 
