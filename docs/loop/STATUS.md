@@ -4,7 +4,7 @@
 |---|---|---|---|---|
 | M0 Repo, Compose, Config, DB, Seed, CI | review_ready | claude/m0-foundation | #1 | 2 |
 | M1 Analytik + Regeln | review_ready | claude/m1-analytics | #2 | 2 |
-| M2 Ingest HAE + Check-ins + CalDAV | offen | – | – | 0 |
+| M2 Ingest HAE + Check-ins + CalDAV | in_progress | claude/m2-ingest | – | 0 |
 | M3 Tool-Registry + MCP | offen | – | – | 0 |
 | M4 Coach-API | offen | – | – | 0 |
 | M5 PWA | offen | – | – | 0 |
@@ -13,7 +13,7 @@
 | M8 Härtung | offen | – | – | 0 |
 
 ## Aktuelle Phase
-M0: PR #1 offen, M1: PR offen (beide warten auf Merge). Nächster Schritt: M2 (gestapelt).
+M0 #1 und M1 #2 warten auf Merge. M2: Bauen (P1, P2, Tests). Danach Pause (S5), bis Max merged.
 
 ## Getroffene Entscheidungen (nicht neu verhandeln)
 - 2026-12-03: Spezifikation = docs/AGENT_BRIEF.md; Defaults aus §18 gelten.
