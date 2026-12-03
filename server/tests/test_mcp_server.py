@@ -12,7 +12,7 @@ ASSUMPTIONS the orchestrator must reconcile after P3 landed:
   engine via ``SessionLocal.configure(bind=...)``); the stdio subprocess uses DATABASE_URL.
 - ``MCP_TOKEN`` is read per request (``get_settings`` cache is cleared by the tests).
 - The mount accepts ``POST /mcp`` (a 307 redirect to ``/mcp/`` is followed).
-- The client Host is ``localhost`` (the SDK's DNS-rebinding protection rejects other hosts).
+- The client Host is ``localhost`` (matters only if MCP_ALLOWED_HOSTS is set).
 - Tool errors are reported either as ``result.isError == true`` (text content) or as a
   JSON-RPC ``error``; both count as "MCP error".
 - Tool results are JSON in ``structuredContent`` or in the first text content block.
@@ -22,10 +22,12 @@ ASSUMPTIONS the orchestrator must reconcile after P3 landed:
 from __future__ import annotations
 
 import json
+import logging
 import os
 import queue
 import subprocess
 import sys
+import tempfile
 import threading
 from collections.abc import Iterator
 from datetime import datetime, timedelta
@@ -46,7 +48,7 @@ from tests.conftest import SERVER_DIR, clear_settings_cache
 TODAY = datetime.now(ZoneInfo("Europe/Berlin")).date()
 FUTURE = (TODAY + timedelta(days=7)).isoformat()
 TOMORROW = (TODAY + timedelta(days=1)).isoformat()
-GOOD = "mcp-test-credential-0123456789"
+GOOD = "mcp-test-credential-0123456789abcdef"  # >= 32 chars (shorter counts as unset)
 WRONG_SAME_LENGTH = "x" * len(GOOD)
 ALL_TOOLS = {
     "get_overview",
@@ -418,55 +420,210 @@ def test_save_plan_collision_reported_without_calendar_titles(mcp: McpHttp) -> N
     assert "Vorlesung" not in json.dumps(out)
 
 
+# ------------------------------------------------------------------ hardening (fix round 1)
+
+
+@pytest.mark.parametrize("token", ["short", "x" * 31])
+def test_token_shorter_than_32_chars_counts_as_unset(
+    seeded_engine: Engine, monkeypatch: pytest.MonkeyPatch, token: str
+) -> None:
+    from app.main import app
+
+    monkeypatch.setenv("MCP_TOKEN", token)
+    clear_settings_cache()
+    with TestClient(app, base_url="http://localhost") as c:
+        resp = c.post(
+            "/mcp",
+            json={"jsonrpc": "2.0", "id": 1, "method": "ping"},
+            headers=_auth(token),
+        )
+        assert resp.status_code == 503
+
+
+def test_token_of_exactly_32_chars_works(
+    seeded_engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.main import app
+
+    token = "t" * 32
+    monkeypatch.setenv("MCP_TOKEN", token)
+    clear_settings_cache()
+    with TestClient(app, base_url="http://localhost") as c:
+        resp = c.post(
+            "/mcp",
+            json={"jsonrpc": "2.0", "id": 1, "method": "ping"},
+            headers={
+                **_auth(token),
+                "Accept": "application/json, text/event-stream",
+                "Content-Type": "application/json",
+            },
+        )
+        assert resp.status_code == 200, resp.text
+
+
+def test_failed_auth_is_logged_with_metadata_only(
+    http: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    secret_attempt = "super-secret-attempt-value"  # noqa: S105
+    with caplog.at_level(logging.DEBUG):
+        resp = http.post(
+            "/mcp",
+            json={"jsonrpc": "2.0", "id": 1, "method": "ping"},
+            headers={**_auth(secret_attempt), "X-Other": "header-value-xyz"},
+        )
+    assert resp.status_code == 401
+    records = [r for r in caplog.records if "MCP auth failed" in r.getMessage()]
+    assert len(records) == 1
+    assert records[0].levelno == logging.WARNING
+    assert "/mcp" in records[0].getMessage()
+    assert secret_attempt not in caplog.text
+    assert "header-value-xyz" not in caplog.text
+    assert GOOD not in caplog.text
+
+
+def test_body_limit_is_256_kb(mcp: McpHttp) -> None:
+    big = {"jsonrpc": "2.0", "id": 99, "method": "ping", "params": {"pad": "a" * (257 * 1024)}}
+    resp = mcp.post(big)
+    assert resp.status_code == 413, resp.status_code
+
+
+def test_tool_arguments_and_results_never_reach_logs(
+    mcp: McpHttp, caplog: pytest.LogCaptureFixture
+) -> None:
+    marker = "MARKER-7f3a9c-do-not-log"
+    with caplog.at_level(logging.DEBUG):
+        is_error, _ = mcp.call("remember", {"key": "note", "value": marker})
+        assert not is_error
+        is_error, days = mcp.call("get_days", {"days": 7})
+        assert not is_error
+    assert marker not in caplog.text
+    numbers = {
+        str(v)
+        for day in days["days"]
+        for v in day.values()
+        if isinstance(v, float) and len(str(v)) >= 4
+    }
+    assert numbers, "expected rounded floats in get_days output"
+    for n in numbers:
+        assert n not in caplog.text, f"value {n} leaked into logs"
+
+
+def test_noisy_loggers_pinned_to_warning(http: TestClient) -> None:
+    for name in ("mcp", "sse_starlette", "httpx2"):
+        assert logging.getLogger(name).getEffectiveLevel() >= logging.WARNING
+
+
+def test_allowed_hosts_enable_host_check(
+    seeded_engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.main import app
+
+    monkeypatch.setenv("MCP_TOKEN", GOOD)
+    monkeypatch.setenv("MCP_ALLOWED_HOSTS", "baseline.example:*, localhost")
+    clear_settings_cache()
+    body = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
+    headers = {
+        **_auth(),
+        "Accept": "application/json, text/event-stream",
+        "Content-Type": "application/json",
+    }
+    with TestClient(app, base_url="http://localhost") as c:
+        assert c.post("/mcp", json=body, headers=headers).status_code == 200
+        bad = c.post("/mcp", json=body, headers={**headers, "Host": "evil.example"})
+        assert bad.status_code == 421, bad.status_code  # SDK: invalid Host header
+        good = c.post("/mcp", json=body, headers={**headers, "Host": "baseline.example:8443"})
+        assert good.status_code == 200
+
+
+def test_host_check_is_off_by_default(http: TestClient) -> None:
+    resp = http.post(
+        "/mcp",
+        json={"jsonrpc": "2.0", "id": 1, "method": "ping"},
+        headers={
+            **_auth(),
+            "Accept": "application/json, text/event-stream",
+            "Content-Type": "application/json",
+            "Host": "any.example",
+        },
+    )
+    assert resp.status_code == 200, resp.text
+
+
 # ------------------------------------------------------------------ stdio (D4)
 
 
 def _stdio(db_url: str, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Send ``messages`` one by one, waiting for the reply of every request (stdin stays
-    open until all replies arrived; closing it early may cancel in-flight requests)."""
+    open until all replies arrived; closing it early may cancel in-flight requests).
+
+    Deterministic start-up: after ``notifications/initialized`` a ``ping`` request is sent and
+    its reply awaited before the next message, so the server has processed the notification
+    (a request racing ahead of it fails with "before initialization"). The ping reply is part
+    of the returned list (id ``"sync-ping"``). Server stderr goes to a temp file that is
+    included in every assertion message.
+    """
     env = {k: v for k, v in os.environ.items() if k != "MCP_TOKEN"}
     env["DATABASE_URL"] = db_url
-    proc = subprocess.Popen(
-        [sys.executable, "-m", "app.mcp_server", "--stdio"],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        text=True,
-        cwd=SERVER_DIR,
-        env=env,
-    )
-    assert proc.stdin is not None
-    assert proc.stdout is not None
-    lines: queue.Queue[str] = queue.Queue()
-
-    def pump() -> None:
+    with tempfile.TemporaryFile("w+") as err:
+        proc = subprocess.Popen(
+            [sys.executable, "-m", "app.mcp_server", "--stdio"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=err,
+            text=True,
+            cwd=SERVER_DIR,
+            env=env,
+        )
+        assert proc.stdin is not None
         assert proc.stdout is not None
-        for line in proc.stdout:
-            lines.put(line)
-        lines.put("")
+        lines: queue.Queue[str] = queue.Queue()
 
-    threading.Thread(target=pump, daemon=True).start()
-    replies: list[dict[str, Any]] = []
-    try:
-        for message in messages:
+        def pump() -> None:
+            assert proc.stdout is not None
+            for line in proc.stdout:
+                lines.put(line)
+            lines.put("")
+
+        threading.Thread(target=pump, daemon=True).start()
+
+        def stderr_text() -> str:
+            err.flush()
+            err.seek(0)
+            return err.read()[-2000:]
+
+        replies: list[dict[str, Any]] = []
+
+        def send(message: dict[str, Any]) -> None:
+            assert proc.stdin is not None
             proc.stdin.write(json.dumps(message) + "\n")
             proc.stdin.flush()
             if "id" not in message:
-                continue
+                return
             while True:
-                line = lines.get(timeout=60)
-                assert line, "server closed stdout before answering"
+                try:
+                    line = lines.get(timeout=60)
+                except queue.Empty:
+                    raise AssertionError(
+                        f"no reply to {message!r} within 60 s; stderr: {stderr_text()}"
+                    ) from None
+                assert line, f"stdout closed before reply to {message!r}; stderr: {stderr_text()}"
                 if line.strip():
                     reply = json.loads(line)  # stdout carries protocol messages only
                     replies.append(reply)
                     if reply.get("id") == message["id"]:
                         break
-    finally:
-        proc.stdin.close()
+
         try:
-            proc.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            proc.kill()
+            for message in messages:
+                send(message)
+                if message.get("method") == "notifications/initialized":
+                    send({"jsonrpc": "2.0", "id": "sync-ping", "method": "ping"})
+        finally:
+            proc.stdin.close()
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
     return replies
 
 
@@ -486,11 +643,14 @@ def test_stdio_initialize_and_tools_list(seeded_engine: Engine, db_url: str) -> 
         ],
     )
     by_id = {r["id"]: r for r in replies if "id" in r}
-    assert by_id[1]["result"]["serverInfo"]["name"]
-    assert {t["name"] for t in by_id[2]["result"]["tools"]} == ALL_TOOLS
+    assert "result" in by_id[1], f"initialize failed: {by_id[1]}"
+    assert by_id[1]["result"]["serverInfo"]["name"], by_id[1]
+    assert "result" in by_id["sync-ping"], f"ping failed: {by_id['sync-ping']}"
+    assert "result" in by_id[2], f"tools/list failed: {by_id[2]}"
+    assert {t["name"] for t in by_id[2]["result"]["tools"]} == ALL_TOOLS, by_id[2]
     is_error, out = _interpret(by_id[3])
-    assert not is_error
-    assert 5 <= out["readiness"] <= 99 or out["readiness"] is None
+    assert not is_error, f"get_overview failed: {by_id[3]}"
+    assert 5 <= out["readiness"] <= 99 or out["readiness"] is None, out
 
 
 def test_stdio_needs_no_bearer_token(seeded_engine: Engine, db_url: str) -> None:
@@ -498,5 +658,5 @@ def test_stdio_needs_no_bearer_token(seeded_engine: Engine, db_url: str) -> None
     replies = _stdio(
         db_url, [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": INIT_PARAMS}]
     )
-    assert replies
-    assert "result" in replies[0]
+    assert replies, "no reply from the stdio server"
+    assert "result" in replies[0], f"initialize failed: {replies[0]}"
