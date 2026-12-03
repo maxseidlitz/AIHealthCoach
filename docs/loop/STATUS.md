@@ -3,7 +3,7 @@
 | Meilenstein | Status | Branch | PR | Gate-Runden |
 |---|---|---|---|---|
 | M0 Repo, Compose, Config, DB, Seed, CI | review_ready | claude/m0-foundation | #1 | 2 |
-| M1 Analytik + Regeln | review_ready | claude/m1-analytics | (PR folgt) | 2 |
+| M1 Analytik + Regeln | review_ready | claude/m1-analytics | #2 | 2 |
 | M2 Ingest HAE + Check-ins + CalDAV | offen | – | – | 0 |
 | M3 Tool-Registry + MCP | offen | – | – | 0 |
 | M4 Coach-API | offen | – | – | 0 |
