@@ -253,3 +253,18 @@ def test_invalid_json_with_token_is_422(client: TestClient, token: str) -> None:
     r = client.post(URL, content=b"{not json", headers={**AUTH, "Content-Type": "application/json"})
 
     assert r.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "at",
+    ["0001-01-01T00:00:00+05:00", "9999-12-31T23:59:59-05:00", "1970-01-01T00:00:00Z"],
+)
+def test_checkin_at_outside_plausible_window_is_422(
+    client: TestClient, token: str, at: str
+) -> None:
+    response = client.post(
+        "/ingest/checkin",
+        json={"stress": 3, "energy": 3, "at": at},
+        headers=AUTH,
+    )
+    assert response.status_code == 422

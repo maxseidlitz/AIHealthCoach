@@ -16,6 +16,8 @@ async def read_limited(request: Request, limit: int) -> bytes:
     declared = request.headers.get("content-length")
     if declared is not None:
         try:
+            if not declared.isdigit():
+                raise ValueError
             size = int(declared)
         except ValueError:
             raise HTTPException(

@@ -5,10 +5,10 @@ Spec: docs/AGENT_BRIEF.md §7.4, docs/loop/m2-plan.md ("Check-ins").
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.orm import Session
 
 from app.analytics.summary import recompute_days
@@ -17,6 +17,9 @@ from app.config import get_settings
 from app.db.models import Checkin
 
 NOTE_MAX_LENGTH = 500
+# Plausibility window for client-supplied timestamps (same bounds as the HAE import).
+MIN_CHECKIN_TIME = datetime(2000, 1, 1, tzinfo=UTC)
+MAX_FUTURE = timedelta(days=2)
 
 
 class CheckinIn(BaseModel):
@@ -29,6 +32,19 @@ class CheckinIn(BaseModel):
     mood: int | None = Field(default=None, ge=1, le=5)
     note: str | None = Field(default=None, max_length=NOTE_MAX_LENGTH)
     at: AwareDatetime | None = None
+
+    @field_validator("at")
+    @classmethod
+    def _plausible(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        try:
+            utc = value.astimezone(UTC)
+        except OverflowError:
+            raise ValueError("timestamp out of range") from None
+        if utc < MIN_CHECKIN_TIME or utc > datetime.now(UTC) + MAX_FUTURE:
+            raise ValueError("timestamp out of range")
+        return value
 
 
 def create_checkin(
