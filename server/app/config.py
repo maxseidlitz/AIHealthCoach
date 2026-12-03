@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     mcp_token: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
 
+    # Ingest: maximum accepted request body size in bytes (larger bodies → 413)
+    ingest_max_bytes: int = 10_000_000
+
     # LLM models
     coach_model: str = "claude-sonnet-5-5"
     cheap_model: str = "claude-haiku-5-5"
@@ -43,6 +46,13 @@ class Settings(BaseSettings):
     ntfy_topic: str | None = None
     # Access token of the ntfy publisher user (ntfy runs with deny-all default access).
     ntfy_token: SecretStr | None = None
+
+
+def parse_csv(value: str | None) -> list[str]:
+    """Split a comma-separated setting into trimmed, non-empty entries (order kept)."""
+    if not value:
+        return []
+    return [part.strip() for part in value.split(",") if part.strip()]
 
 
 @lru_cache

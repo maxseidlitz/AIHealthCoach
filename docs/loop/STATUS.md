@@ -2,9 +2,9 @@
 
 | Meilenstein | Status | Branch | PR | Gate-Runden |
 |---|---|---|---|---|
-| M0 Repo, Compose, Config, DB, Seed, CI | review_ready | claude/m0-foundation | #1 | 2 |
-| M1 Analytik + Regeln | offen | – | – | 0 |
-| M2 Ingest HAE + Check-ins + CalDAV | offen | – | – | 0 |
+| M0 Repo, Compose, Config, DB, Seed, CI | merged | claude/m0-foundation | #1 | 2 |
+| M1 Analytik + Regeln | in claude/m0-foundation gemergt | claude/m1-analytics | #2 | 2 |
+| M2 Ingest HAE + Check-ins + CalDAV | review_ready | claude/m2-ingest | #3 | 2 |
 | M3 Tool-Registry + MCP | offen | – | – | 0 |
 | M4 Coach-API | offen | – | – | 0 |
 | M5 PWA | offen | – | – | 0 |
@@ -13,7 +13,7 @@
 | M8 Härtung | offen | – | – | 0 |
 
 ## Aktuelle Phase
-M0: PR offen, wartet auf Merge durch Max. Nächster Schritt: M1 (gestapelt auf claude/m0-foundation).
+M0 gemergt (main), M1 im M0-Branch gemergt (PR nach main offen als Frage an Max). M2: PR offen. Danach Pause (S5), bis Max merged.
 
 ## Getroffene Entscheidungen (nicht neu verhandeln)
 - 2026-12-03: Spezifikation = docs/AGENT_BRIEF.md; Defaults aus §18 gelten.
@@ -23,7 +23,14 @@ M0: PR offen, wartet auf Merge durch Max. Nächster Schritt: M1 (gestapelt auf c
 ## Offene Fragen an Max
 - (keine)
 
+## Für spätere Meilensteine vorgemerkt
+- M6: missing_measurement feuert täglich, solange ein überfälliger Check open ist – expire_checks muss Checks auf expired setzen.
+- M8: GitHub Actions auf Commit-SHAs pinnen.
+- M6/M8: raw_payloads processed_at/Status-Marker; Schritte-Dedupe HAE↔iOS (M7); nach HAE-Einrichtung echte Payload per scripts/check_hae_payload.py prüfen (C8, source-Stabilität).
+
 ## Versuche (Fix-Schleife)
 <!-- Format: YYYY-MM-DD Mn | Fehlerbild | Versuch | Ergebnis -->
 2026-12-03 M0 | Review Runde 1: Seed-Reset löscht Echtdaten (MAJOR), §14-Termin-Effekt ungetestet (MAJOR), 12 MINOR | Fix-Runde 1 | Gate grün, 79 Tests
 2026-12-03 M0 | Re-Review: beide APPROVE, 5 MINOR | tmpfs-Optionen, gehärteter CI-Smoke, ADR 0001, engerer pytest.raises, Docs-Positivtest | Gate grün, 80 Tests
+2026-12-03 M1 | Reviews APPROVE, 8 MINOR | Recompute-Grenze 730 Tage, Index-taugliche Start-Query, Event-Bucketing, HRV-Fallback Hauptschlaf, Regel-Fenster + exakte Dedupe-Keys, half-up sleep_debt, Docs | Gate grün, 268 Tests
+2026-12-03 M2 | Review: Security MAJOR (Check-in-Auth nach Body-Parsing) + Minors | Fix-Runde 1, Re-Review APPROVE, Check-in-Zeitfenster nachgezogen | Gate grün

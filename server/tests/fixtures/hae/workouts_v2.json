@@ -1,0 +1,55 @@
+{
+  "data": {
+    "workouts": [
+      {
+        "id": "3F1B6C2A-9D4E-4A7B-8C11-2E5F0A9B7D10",
+        "name": "Running",
+        "start": "2025-01-14 17:30:00 +0100",
+        "end": "2025-01-14 18:05:00 +0100",
+        "duration": 2100,
+        "source": { "name": "Workout App", "identifier": "com.example.workouts" },
+        "location": "Outdoor",
+        "isIndoor": false,
+        "activeEnergyBurned": { "qty": 412, "units": "kcal" },
+        "totalEnergy": { "qty": 489, "units": "kcal" },
+        "distance": { "qty": 6.1, "units": "km" },
+        "intensity": { "qty": 9.4, "units": "kcal/hr·kg" },
+        "heartRate": {
+          "min": { "qty": 118, "units": "count/min" },
+          "avg": { "qty": 152, "units": "count/min" },
+          "max": { "qty": 171, "units": "count/min" }
+        },
+        "avgHeartRate": { "qty": 152, "units": "count/min" },
+        "maxHeartRate": { "qty": 171, "units": "count/min" },
+        "heartRateData": [
+          { "date": "2025-01-14 17:30:00 +0100", "Min": 118, "Avg": 124, "Max": 131, "units": "count/min", "source": "Apple Watch" },
+          { "date": "2025-01-14 17:31:00 +0100", "Min": 131, "Avg": 139, "Max": 146, "units": "count/min", "source": "Apple Watch" }
+        ],
+        "heartRateRecovery": [
+          { "date": "2025-01-14 18:05:00 +0100", "Min": 141, "Avg": 148, "Max": 156, "units": "count/min", "source": "Apple Watch" }
+        ],
+        "stepCount": [
+          { "date": "2025-01-14 17:30:00 +0100", "qty": 162, "units": "count", "source": "Apple Watch" }
+        ]
+      },
+      {
+        "id": "A07C55E9-1B2D-4C3E-9F40-6D8E7B1A2C35",
+        "name": "Traditional Strength Training",
+        "start": "2025-01-15 07:00:00 +0100",
+        "end": "2025-01-15 07:45:30 +0100",
+        "duration": 2730,
+        "location": "Indoor",
+        "isIndoor": true,
+        "activeEnergyBurned": { "qty": 236, "units": "kcal" },
+        "totalEnergy": { "qty": 318, "units": "kcal" },
+        "heartRate": {
+          "min": { "qty": 82, "units": "count/min" },
+          "avg": { "qty": 109, "units": "count/min" },
+          "max": { "qty": 141, "units": "count/min" }
+        },
+        "avgHeartRate": { "qty": 109, "units": "count/min" },
+        "maxHeartRate": { "qty": 141, "units": "count/min" }
+      }
+    ]
+  }
+}

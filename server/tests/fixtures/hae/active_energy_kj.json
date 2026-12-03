@@ -1,0 +1,23 @@
+{
+  "data": {
+    "metrics": [
+      {
+        "name": "active_energy",
+        "units": "kJ",
+        "data": [
+          { "date": "2025-01-14 10:00:00 +0100", "qty": 418.4, "source": "Apple Watch" }
+        ]
+      }
+    ],
+    "workouts": [
+      {
+        "id": "5B2E9C11-7F3A-4D8E-A1B2-C3D4E5F60718",
+        "name": "Cycling",
+        "start": "2025-01-14 12:00:00 +0100",
+        "end": "2025-01-14 12:30:00 +0100",
+        "duration": 1800,
+        "activeEnergyBurned": { "qty": 836.8, "units": "kJ" }
+      }
+    ]
+  }
+}

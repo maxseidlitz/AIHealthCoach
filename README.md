@@ -26,6 +26,49 @@ Qualitäts-Gate (ruff, mypy, pytest, Secret-Scan, Compose-Check) aus dem Repo-Ro
 bash scripts/gate.sh
 ```
 
+## Analytik
+
+Die Tabelle `daily_summary` enthält pro lokalem Kalendertag (Zeitzone `TIMEZONE`) die
+abgeleiteten Tageswerte: Schlaf (h), Morgen-HRV (ms), Ruhepuls, Schritte, Kalenderlast und
+Termine, Arbeitsstunden (`WORK_CALENDARS`), Trainingsminuten, Stress/Energie aus den Check-ins
+und den Readiness-Score. Sie wird über `recompute_days`/`recompute_all` neu berechnet
+(höchstens 730 Tage zurück); das Seed-Skript füllt sie am Ende automatisch.
+
+Formeln und Schwellen sind in [docs/loop/m1-plan.md](docs/loop/m1-plan.md) definiert und liegen
+im Code unter `server/app/analytics/` (`summary.py` Tageswerte, `baselines.py`, `readiness.py`,
+`patterns.py`, `rules.py` für die Insights).
+
+## Kalender (CalDAV)
+
+`server/app/ingest/caldav_sync.py` (`sync_calendars`) lädt die Termine von heute −60 bis
++14 Tage (lokale Tage in `TIMEZONE`), expandiert Serientermine, speichert sie eindeutig über
+`(uid, recurrence_id)` ([ADR 0002](docs/adr/0002-time-and-identity.md)), löscht im Fenster
+nicht mehr vorhandene Termine der synchronisierten Kalender und berechnet danach die
+betroffenen Tage neu. Abgesagte Termine (`STATUS:CANCELLED`) zählen nicht. Den
+15-Minuten-Job richtet M6 ein.
+
+| Variable | Bedeutung |
+|---|---|
+| `CALDAV_URL` | CalDAV-Server, für iCloud `https://caldav.icloud.com/` |
+| `CALDAV_USER` | Apple-ID (E-Mail-Adresse) |
+| `CALDAV_PASSWORD` | **App-spezifisches Passwort**, nicht das Apple-ID-Passwort |
+| `CALDAV_CALENDARS` | Kommagetrennte Kalendernamen (Anzeigename, exakt); leer = alle |
+| `WORK_CALENDARS` | Teilmenge davon, die als Arbeitszeit (`work_h`) zählt |
+
+Ist `CALDAV_URL` weder `https` noch `localhost`/`127.0.0.1`/`*.ts.net`, schreibt der Sync eine
+Warnung ins Log (nur Hostname, keine Zugangsdaten). Liefert der Server für einen Kalender 0
+Termine, obwohl ≥ 5 im Fenster gespeichert sind, werden dessen Termine nicht gelöscht (Warnung).
+
+Hinweis: `raw_payloads`-Zeilen haben noch keinen „verarbeitet“-Marker (Follow-up M6).
+
+Das app-spezifische Passwort erzeugst du unter [account.apple.com](https://account.apple.com)
+→ „Anmelden und Sicherheit“ → „App-spezifische Passwörter“
+([Apple-Anleitung](https://support.apple.com/de-de/102654)). Es gehört nur in `deploy/.env`
+und lässt sich dort jederzeit widerrufen. Titel und Zeiten der Termine werden nicht geloggt,
+nur Anzahlen.
+
+Check-ins per iOS-Kurzbefehl: [docs/setup-checkin-shortcut.md](docs/setup-checkin-shortcut.md).
+
 ## Docker
 
 Der Stack (`api` + `ntfy`) läuft als linux/amd64-Image und bindet Ports nur an `127.0.0.1`.

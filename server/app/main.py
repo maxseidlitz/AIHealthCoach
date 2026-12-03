@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db.session import get_session
+from app.ingest import routes_checkin, routes_hae
 
 logging.basicConfig(level=get_settings().log_level.upper())
 logger = logging.getLogger(__name__)
@@ -25,6 +26,9 @@ app = FastAPI(
     redoc_url="/redoc" if _docs_enabled else None,
     openapi_url="/openapi.json" if _docs_enabled else None,
 )
+
+app.include_router(routes_hae.router)
+app.include_router(routes_checkin.router)
 
 
 @app.get("/health")
