@@ -643,3 +643,122 @@ def test_purge_raw_payloads_custom_days(session: Session) -> None:
 
 def test_purge_raw_payloads_empty_db(session: Session) -> None:
     assert purge_raw_payloads(session, NOW) == 0
+
+
+# --- review round 1: robustness -----------------------------------------------------------
+
+
+def test_implausible_timestamps_are_skipped_rest_imported(
+    session: Session, caplog: pytest.LogCaptureFixture
+) -> None:
+    payload = metrics_payload(
+        metric(
+            "step_count",
+            "count",
+            {"date": "1970-01-01 00:00:00 +0000", "qty": 1, "source": "iPhone"},
+            {"date": "9999-12-31 23:59:59 -0800", "qty": 2, "source": "iPhone"},
+            {"date": "2025-01-14 08:00:00 +0100", "qty": 300, "source": "iPhone"},
+        )
+    )
+    with caplog.at_level(logging.INFO):
+        process_hae_payload(session, payload, NOW)
+
+    assert [s.value for s in _samples(session, "steps")] == [300]
+    assert "skipped=2" in _log_text(caplog)
+
+
+def test_sleep_end_moving_across_midnight_recomputes_old_day(session: Session) -> None:
+    def payload(end: str) -> dict[str, Any]:
+        return {
+            "data": {
+                "metrics": [
+                    {
+                        "name": "sleep_analysis",
+                        "units": "hr",
+                        "data": [
+                            {
+                                "date": "2025-01-14 00:00:00 +0100",
+                                "totalSleep": 7.0,
+                                "sleepStart": "2025-01-13 23:00:00 +0100",
+                                "sleepEnd": end,
+                                "source": "Apple Watch",
+                            }
+                        ],
+                    }
+                ]
+            }
+        }
+
+    process_hae_payload(session, payload("2025-01-14 06:00:00 +0100"), NOW)
+    assert _summary(session, D14).sleep_h == pytest.approx(7.0)
+
+    # Same session (same date/source key) now ends on the 15th local day.
+    days = process_hae_payload(session, payload("2025-01-15 00:30:00 +0100"), NOW)
+
+    assert D14 in days
+    assert D15 in days
+    assert not _summary(session, D14).sleep_h
+    assert _summary(session, D15).sleep_h == pytest.approx(7.0)
+
+
+def test_unaggregated_sleep_split_across_two_payloads_does_not_crash(session: Session) -> None:
+    """Partial unaggregated sessions from two payloads overlap until M7 (accepted).
+
+    Requirement (docs/setup-health-auto-export.md): sleep_analysis runs with Summarize
+    Data on, which yields one session per night.
+    """
+
+    def seg(start: str, end: str, value: str) -> dict[str, Any]:
+        return {"startDate": start, "endDate": end, "value": value, "source": "Apple Watch"}
+
+    first = metrics_payload(
+        metric(
+            "sleep_analysis",
+            "hr",
+            seg("2025-01-13 23:00:00 +0100", "2025-01-14 01:00:00 +0100", "Core"),
+        )
+    )
+    second = metrics_payload(
+        metric(
+            "sleep_analysis",
+            "hr",
+            seg("2025-01-13 23:00:00 +0100", "2025-01-14 01:00:00 +0100", "Core"),
+            seg("2025-01-14 01:00:00 +0100", "2025-01-14 06:00:00 +0100", "Deep"),
+        )
+    )
+    process_hae_payload(session, first, NOW)
+    process_hae_payload(session, second, NOW)
+
+    # Same start → same key → the later, fuller payload replaces the partial session.
+    [s] = _sleeps(session)
+    assert s.asleep_min == pytest.approx(420)
+
+
+def test_more_than_500_samples_import_completely_and_idempotently(session: Session) -> None:
+    points = [
+        {
+            "date": f"2025-01-14 {h:02d}:{m:02d}:00 +0100",
+            "qty": 40 + (h * 60 + m) % 7,
+            "source": "Apple Watch",
+        }
+        for h in range(24)
+        for m in range(0, 60, 2)
+    ]  # 720 points
+    payload = metrics_payload(metric("heart_rate_variability", "ms", *points))
+
+    process_hae_payload(session, payload, NOW)
+    process_hae_payload(session, payload, NOW)
+
+    assert _count(session, Sample) == 720
+
+
+def test_nullable_sleep_fields_keep_old_value_on_reimport(session: Session) -> None:
+    process_hae_payload(session, load_fixture("metrics_v2.json"), NOW)
+    payload = load_fixture("metrics_v2.json")
+    [sleep_metric] = [m for m in payload["data"]["metrics"] if m["name"] == "sleep_analysis"]
+    del sleep_metric["data"][0]["deep"]
+
+    process_hae_payload(session, payload, NOW)
+
+    [s] = _sleeps(session)
+    assert s.deep_min == pytest.approx(69)  # 1.15 h kept via COALESCE

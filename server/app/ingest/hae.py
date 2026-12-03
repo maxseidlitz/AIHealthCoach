@@ -26,7 +26,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import delete, func
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
@@ -101,6 +101,9 @@ _SEGMENT_FIELD: dict[str, str] = {
     "Unspecified": "asleep_only",
 }
 _UPSERT_CHUNK = 500
+# Plausible timestamp range: [2000-01-01, now + 2 days].
+_MIN_TIME = datetime(2000, 1, 1, tzinfo=UTC)
+_MAX_FUTURE = timedelta(days=2)
 
 
 @dataclass
@@ -141,9 +144,14 @@ def parse_time(value: Any) -> datetime | None:
     if not isinstance(value, str):
         return None
     try:
-        return datetime.strptime(value.strip(), TIME_FORMAT)
-    except ValueError:
+        ts = datetime.strptime(value.strip(), TIME_FORMAT)
+        # Implausible timestamps (1970 epoch zero, year 9999) would break UTC conversion
+        # and recompute ranges; drop them (counted as skipped by the callers).
+        if ts < _MIN_TIME or ts > datetime.now(UTC) + _MAX_FUTURE:
+            return None
+    except (ValueError, OverflowError):
         return None
+    return ts
 
 
 def _parse_sleep_date(value: Any, tz: ZoneInfo) -> datetime | None:
@@ -469,6 +477,32 @@ def _upsert(session: Session, model: type[Base], rows: Sequence[dict[str, Any]])
         session.execute(stmt)
 
 
+def _stored_days(
+    session: Session,
+    model: type[Base],
+    rows: Sequence[dict[str, Any]],
+    attr: str,
+    tz: ZoneInfo,
+) -> set[date]:
+    """Local days of the already stored rows for the ``source_id``s in ``rows``."""
+    ids = [r["source_id"] for r in rows]
+    column = getattr(model, attr)
+    days: set[date] = set()
+    for i in range(0, len(ids), _UPSERT_CHUNK):
+        stmt = select(
+            column
+        ).where(
+            model.source == SOURCE,  # type: ignore[attr-defined]
+            model.source_id.in_(ids[i : i + _UPSERT_CHUNK]),  # type: ignore[attr-defined]
+        )
+        days |= {local_day(_aware(v), tz) for v in session.scalars(stmt)}
+    return days
+
+
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
 def import_hae_payload(session: Session, body: Any) -> set[date]:
     """Upsert all rows of ``body``; return the touched local days (``TIMEZONE``).
 
@@ -484,6 +518,10 @@ def import_hae_payload(session: Session, body: Any) -> set[date]:
     samples = _dedupe(parsed.samples)
     sleeps = _dedupe(parsed.sleep_sessions)
     workouts = _dedupe(parsed.workouts)
+    # Rows whose start/end moves to another local day on re-import: recompute the old day too.
+    days = _stored_days(session, Sample, samples, "start", tz)
+    days |= _stored_days(session, SleepSession, sleeps, "end", tz)
+    days |= _stored_days(session, Workout, workouts, "start", tz)
     _upsert(session, Sample, samples)
     _upsert(session, SleepSession, sleeps)
     _upsert(session, Workout, workouts)
@@ -496,7 +534,7 @@ def import_hae_payload(session: Session, body: Any) -> set[date]:
     )
 
     # Same day attribution as app.analytics.summary: samples/workouts by start, sleep by end.
-    days = {local_day(r["start"], tz) for r in samples}
+    days |= {local_day(r["start"], tz) for r in samples}
     days |= {local_day(r["end"], tz) for r in sleeps}
     days |= {local_day(r["start"], tz) for r in workouts}
     return days
