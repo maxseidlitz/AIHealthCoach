@@ -32,6 +32,12 @@ from app.db.models import (
 )
 
 HRV_MORNING_END = time(10, 0)
+# Hard bound for recompute ranges: an ancient timestamp (e.g. a bogus 1970 sample)
+# must not trigger a recompute over decades.
+MAX_RECOMPUTE_DAYS = 730
+# Sample metrics the analytics read; filtering on them lets queries use
+# ix_samples_metric_start.
+ANALYTICS_METRICS: tuple[str, ...] = ("hrv", "resting_hr", "steps")
 
 # Columns written by ``compute_day`` (``readiness`` is derived afterwards).
 VALUE_FIELDS: tuple[str, ...] = (
@@ -60,8 +66,11 @@ class _RangeData:
     )
     workouts: dict[date, list[float]] = field(default_factory=lambda: defaultdict(list))
     checkins: dict[date, list[tuple[int, int]]] = field(default_factory=lambda: defaultdict(list))
-    # Non-all-day events overlapping the range: (start, end, calendar).
-    events: list[tuple[datetime, datetime, str]] = field(default_factory=list)
+    # Non-all-day events per touched local day: (start, end, calendar). An event
+    # spanning midnight is listed under every day it overlaps.
+    events: dict[date, list[tuple[datetime, datetime, str]]] = field(
+        default_factory=lambda: defaultdict(list)
+    )
 
 
 def _load(session: Session, first: date, last: date, tz: ZoneInfo) -> _RangeData:
@@ -71,7 +80,7 @@ def _load(session: Session, first: date, last: date, tz: ZoneInfo) -> _RangeData
 
     sample_rows = session.execute(
         select(Sample.metric, Sample.start, Sample.value).where(
-            Sample.metric.in_(("hrv", "resting_hr", "steps")),
+            Sample.metric.in_(ANALYTICS_METRICS),
             Sample.start >= start,
             Sample.start < end,
         )
@@ -106,17 +115,34 @@ def _load(session: Session, first: date, last: date, tz: ZoneInfo) -> _RangeData
     ).all():
         data.checkins[local_day(ts, tz)].append((stress, energy))
 
-    data.events = [
-        (s, e, cal)
-        for s, e, cal in session.execute(
-            select(CalendarEvent.start, CalendarEvent.end, CalendarEvent.calendar).where(
-                CalendarEvent.all_day.is_(False),
-                CalendarEvent.start < end,
-                CalendarEvent.end > start,
-            )
-        ).all()
-    ]
+    for s, e, cal in session.execute(
+        select(CalendarEvent.start, CalendarEvent.end, CalendarEvent.calendar).where(
+            CalendarEvent.all_day.is_(False),
+            CalendarEvent.start < end,
+            CalendarEvent.end > start,
+        )
+    ).all():
+        _bucket_event(data, (s, e, cal), first, last, tz)
     return data
+
+
+def _bucket_event(
+    data: _RangeData,
+    event: tuple[datetime, datetime, str],
+    first: date,
+    last: date,
+    tz: ZoneInfo,
+) -> None:
+    """Add ``event`` to every local day in ``[first, last]`` it overlaps."""
+    s, e, _ = event
+    day = max(first, local_day(s, tz))
+    # ``e`` is exclusive: an event ending exactly at midnight does not touch the next day.
+    until = min(last, local_day(e - timedelta(microseconds=1), tz))
+    while day <= until:
+        day_start, day_end = day_bounds(day, tz)
+        if s < day_end and e > day_start:
+            data.events[day].append(event)
+        day += timedelta(days=1)
 
 
 def _hrv_for_day(data: _RangeData, day: date, tz: ZoneInfo) -> float | None:
@@ -129,7 +155,9 @@ def _hrv_for_day(data: _RangeData, day: date, tz: ZoneInfo) -> float | None:
     sleeps = data.sleep.get(day, [])
     if not sleeps:
         return None
-    wake = max(ts for ts, _ in sleeps)
+    # Main sleep = longest session (asleep minutes) ending on ``day``; an afternoon
+    # nap must not shift the wake-up time. Ties → the later end.
+    wake, _ = max(sleeps, key=lambda s: (s[1], s[0]))
     after = sorted((ts, v) for ts, v in samples if ts >= wake)
     return round(after[0][1], 1) if after else None
 
@@ -143,7 +171,7 @@ def _day_values(
     steps = data.steps.get(day, [])
     workouts = data.workouts.get(day, [])
     checkins = data.checkins.get(day, [])
-    overlapping = [(s, e, cal) for s, e, cal in data.events if s < end and e > start]
+    overlapping = data.events.get(day, [])
     work = set(work_calendars)
     return {
         "sleep_h": round(sum(a for _, a in sleep) / 60, 2) if sleep else None,
@@ -218,24 +246,32 @@ def recompute_days(session: Session, days: Iterable[date], now: datetime) -> int
 
     Later days depend on earlier ones through baselines and readiness, so the
     whole range ``[min(days), today]`` is rewritten in ascending order. Days after
-    today are ignored. Idempotent; returns the number of written days. Flushes,
-    does not commit.
+    today are ignored; the first day is clamped to ``today - MAX_RECOMPUTE_DAYS``.
+    Idempotent; returns the number of written days. Flushes, does not commit.
     """
     tz = ZoneInfo(get_settings().timezone)
     today = local_day(now, tz)
     relevant = [d for d in days if d <= today]
     if not relevant:
         return 0
-    return _recompute_range(session, min(relevant), today, now)
+    first = max(min(relevant), today - timedelta(days=MAX_RECOMPUTE_DAYS))
+    return _recompute_range(session, first, today, now)
 
 
 def recompute_all(session: Session, now: datetime) -> int:
-    """Recompute every day from the earliest data day up to today. Empty DB → 0."""
+    """Recompute every day from the earliest data day up to today. Empty DB → 0.
+
+    The range is bounded by ``MAX_RECOMPUTE_DAYS`` (see ``recompute_days``).
+    """
     tz = ZoneInfo(get_settings().timezone)
     firsts = [
+        session.execute(
+            select(func.min(Sample.start)).where(Sample.metric.in_(ANALYTICS_METRICS))
+        ).scalar_one_or_none()
+    ]
+    firsts += [
         session.execute(select(func.min(col))).scalar_one_or_none()
         for col in (
-            Sample.start,
             SleepSession.end,
             Workout.start,
             Checkin.at,

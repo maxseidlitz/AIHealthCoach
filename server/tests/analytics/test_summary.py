@@ -13,7 +13,12 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.analytics.summary import compute_day, recompute_all, recompute_days
+from app.analytics.summary import (
+    MAX_RECOMPUTE_DAYS,
+    compute_day,
+    recompute_all,
+    recompute_days,
+)
 from app.db.models import DailySummary, Sample
 from tests.analytics.factories import (
     BERLIN,
@@ -122,17 +127,26 @@ def test_hrv_morning_rounded_to_one_decimal(session: Session) -> None:
     assert compute_day(session, D, BERLIN, NO_WORK)["hrv_ms"] == pytest.approx(48.4)
 
 
-def test_hrv_fallback_first_value_after_last_sleep_end(session: Session) -> None:
-    add_sleep(session, berlin(D, 7, 0), 420.0)  # night
-    add_sleep(session, berlin(D, 13, 0), 60.0)  # nap: last session ending on D
-    add_sample(session, "hrv", berlin(D, 12, 0), 55.0)  # after night, before nap end
-    add_sample(session, "hrv", berlin(D, 14, 30), 44.0)  # first after nap -> expected
-    add_sample(session, "hrv", berlin(D, 18, 0), 70.0)
+def test_hrv_fallback_after_main_sleep_ignores_afternoon_nap(session: Session) -> None:
+    # No HRV sample before 10:00, so the fallback applies.
+    add_sleep(session, berlin(D, 10, 30), 420.0)  # late wake-up: main sleep
+    add_sleep(session, berlin(D, 15, 0), 45.0)  # afternoon nap
+    add_sample(session, "hrv", berlin(D, 12, 0), 55.0)  # first after main sleep -> expected
+    add_sample(session, "hrv", berlin(D, 15, 30), 44.0)  # first after nap: ignored
     session.flush()
     v = compute_day(session, D, BERLIN, NO_WORK)
-    assert v["hrv_ms"] == pytest.approx(44.0)
-    # Both sessions end on D: (420 + 60) / 60 = 8.0
-    assert v["sleep_h"] == pytest.approx(8.0)
+    assert v["hrv_ms"] == pytest.approx(55.0)
+    # Both sessions end on D: (420 + 45) / 60 = 7.75
+    assert v["sleep_h"] == pytest.approx(7.75)
+
+
+def test_hrv_fallback_uses_longest_session_even_if_it_ends_last(session: Session) -> None:
+    add_sleep(session, berlin(D, 3, 0), 30.0)  # short early session
+    add_sleep(session, berlin(D, 10, 30), 400.0)  # main sleep, ends after the window
+    add_sample(session, "hrv", berlin(D, 10, 15), 99.0)  # before main sleep end
+    add_sample(session, "hrv", berlin(D, 11, 0), 47.0)
+    session.flush()
+    assert compute_day(session, D, BERLIN, NO_WORK)["hrv_ms"] == pytest.approx(47.0)
 
 
 def test_hrv_fallback_after_late_wake_up(session: Session) -> None:
@@ -326,6 +340,48 @@ def _full_day(session: Session, d: date, hrv: float = 50.0, rhr: float = 55.0) -
     add_sample(session, "resting_hr", berlin(d, 12, 0), rhr)
     add_sleep(session, berlin(d, 6, 30), 444.0)  # 7.4 h
     add_sample(session, "steps", berlin(d, 12, 0), 8000.0)
+
+
+def test_recompute_all_bounded_for_ancient_sample(session: Session) -> None:
+    add_sample(session, "steps", datetime(1970, 1, 1, 12, tzinfo=UTC), 1.0)
+    add_sample(session, "steps", berlin(D, 12), 500.0)
+    session.flush()
+    n = recompute_all(session, berlin(D, 21))
+    assert n == MAX_RECOMPUTE_DAYS + 1
+    dates = [r.date for r in rows(session)]
+    assert dates[0] == D - timedelta(days=MAX_RECOMPUTE_DAYS)
+    assert dates[-1] == D
+    assert len(dates) == MAX_RECOMPUTE_DAYS + 1
+    assert row(session, D).steps == 500
+
+
+def test_recompute_days_clamps_ancient_day(session: Session) -> None:
+    n = recompute_days(session, [date(1970, 1, 1)], berlin(D, 21))
+    assert n == MAX_RECOMPUTE_DAYS + 1
+    assert rows(session)[0].date == D - timedelta(days=MAX_RECOMPUTE_DAYS)
+
+
+def test_recompute_all_ignores_non_analytics_metrics_for_start(session: Session) -> None:
+    add_sample(session, "heart_rate", berlin(ago(10), 12), 80.0)  # not an analytics metric
+    add_sample(session, "steps", berlin(D, 12), 500.0)
+    session.flush()
+    assert recompute_all(session, berlin(D, 21)) == 1
+    assert [r.date for r in rows(session)] == [D]
+
+
+def test_event_over_midnight_counts_for_every_touched_day(session: Session) -> None:
+    add_event(session, berlin(ago(2), 22), berlin(D, 2), calendar="Arbeit")  # 3 days
+    add_event(session, berlin(ago(1), 9), berlin(D, 0))  # ends exactly at midnight
+    session.flush()
+    recompute_days(session, [ago(3)], berlin(D, 21))
+    session.flush()
+    assert row(session, ago(3)).meetings == 0
+    assert row(session, ago(2)).meetings == 1
+    assert row(session, ago(2)).cal_h == pytest.approx(2.0)
+    assert row(session, ago(1)).meetings == 2
+    assert row(session, ago(1)).cal_h == pytest.approx(24.0)
+    assert row(session, D).meetings == 1  # the midnight-ending event does not touch D
+    assert row(session, D).cal_h == pytest.approx(2.0)
 
 
 def test_empty_db_writes_nothing(session: Session) -> None:
