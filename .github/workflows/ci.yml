@@ -11,7 +11,7 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# TODO: pin actions to full commit SHAs (actions/checkout, astral-sh/setup-uv); the GitHub API
+# TODO: pin actions to full commit SHAs (actions/checkout, astral-sh/setup-uv, actions/setup-node); the GitHub API
 # for those repos was not reachable when this file was written, so tags are used for now.
 jobs:
   gate:
@@ -26,6 +26,14 @@ jobs:
           version: "0.11.32"
       - name: Install Python 3.12
         run: uv python install 3.12
+      # https://github.com/actions/setup-node (npm cache keyed on web/package-lock.json)
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install web dependencies
+        run: cd web && npm ci --ignore-scripts
       - name: Sync dependencies
         run: cd server && uv sync --frozen
       - name: Quality gate
@@ -38,8 +46,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Build server image (linux/amd64, no push)
-        run: docker build --platform linux/amd64 -t baseline-api:ci server
-      - name: Smoke test (start, /health, seed)
+        run: docker build --platform linux/amd64 -f server/Dockerfile -t baseline-api:ci .
+      - name: Smoke test (start, /health, PWA at /, seed)
         run: |
           docker run -d --name api --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m --cap-drop ALL --security-opt no-new-privileges:true -p 127.0.0.1:8000:8000 baseline-api:ci
           for _ in $(seq 1 30); do
@@ -47,6 +55,11 @@ jobs:
             sleep 2
           done
           if [ "${ok:-0}" != 1 ]; then echo "/health not ready within 60s"; exit 1; fi
+          # PWA is served at / (HTTP 200, text/html, index.html)
+          curl -fsS -D headers.txt -o index.html 127.0.0.1:8000/
+          head -n1 headers.txt | grep -q ' 200'
+          grep -i '^content-type:.*text/html' headers.txt
+          grep -qi '<html' index.html
           docker exec -e DEMO_MODE=false api python -m scripts.seed_testdata --days 60 --seed 7
       - name: Container logs
         if: failure()
