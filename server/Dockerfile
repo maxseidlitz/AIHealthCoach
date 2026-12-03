@@ -3,9 +3,10 @@
 # https://docs.astral.sh/uv/guides/integration/docker/
 # uv image: docker.io/astral/uv is the official Docker Hub mirror of ghcr.io/astral-sh/uv (same docs page).
 
-ARG PYTHON_IMAGE=python:3.12-slim-bookworm
+# Base images pinned by digest (tag kept for readability); bump tag and digest together.
+ARG PYTHON_IMAGE=python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 
-FROM docker.io/astral/uv:0.11.32 AS uv
+FROM docker.io/astral/uv:0.11.32@sha256:df4cae8f3a96d175e2e5f992e597550000edbe78fdc2594d5cd8de1a217f504c AS uv
 
 FROM ${PYTHON_IMAGE} AS builder
 COPY --from=uv /uv /usr/local/bin/uv
