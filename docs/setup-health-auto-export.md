@@ -18,7 +18,7 @@ Quellen (offizielles Help Center):
   Zum Erzeugen z. B. `openssl rand -hex 32`. Derselbe Token gilt für den Check-in-Kurzbefehl.
 - Tailscale läuft auf dem iPhone, `tailscale serve` auf dem Server (README, „Zugriff über
   Tailscale“). Der Server ist nur im Tailnet erreichbar.
-- Optional: `INGEST_MAX_BYTES` (Default 20 MB). Größere Requests werden mit `413` abgelehnt;
+- Optional: `INGEST_MAX_BYTES` (Default 10 MB). Größere Requests werden mit `413` abgelehnt;
   dann in HAE „Batch Requests“ aktivieren (siehe unten) oder den Zeitraum verkleinern.
 
 ## Zwei Automationen anlegen
@@ -51,8 +51,10 @@ für HAE an, Stromsparmodus aus (Help Center „REST API“).
 ### Automation „Baseline Metrics“
 
 - **Summarize Data:** an
-- **Time Grouping:** **Hours** – danach nicht mehr ändern. Die Zeitstempel der Gruppierung gehen
+- **Time Grouping:** **Hours** (*Empfehlung, noch nicht bestätigt*) – danach nicht mehr ändern. Die Zeitstempel der Gruppierung gehen
   in den Dedupe-Schlüssel ein; eine andere Gruppierung erzeugt für dieselben Rohdaten neue Zeilen.
+  Tageswerte (z. B. HRV) berechnet `summary.py` aus den ankommenden Samples; die Gruppierung
+  beeinflusst daher die Granularität, nicht die Korrektheit.
 - **Metriken** auswählen:
 
 | HAE-Metrik | wird zu | Einheit |
@@ -65,6 +67,10 @@ für HAE an, Stromsparmodus aus (Help Center „REST API“).
 | VO2 Max (`vo2max` / `vo2_max`) | `vo2max` | ml/(kg·min) |
 | Respiratory Rate (`respiratory_rate`) | `respiratory_rate` | count/min |
 | Sleep Analysis (`sleep_analysis`) | Schlaf-Sessions | hr |
+
+**Pflicht:** `sleep_analysis` muss mit **Summarize Data an** laufen (eine Session pro Nacht).
+Unaggregierte Segmente werden zwar zusammengefasst, aber auf mehrere Requests verteilte Nächte
+können sich überlappen (bis M7 akzeptiert).
 
 Andere Metriken werden ignoriert (nur der Name wird geloggt). Kommt eine Metrik mit einer
 unerwarteten Einheit, werden ihre Werte verworfen und Name + Einheit geloggt – dann bitte melden.

@@ -220,6 +220,10 @@ Zeitzone `+0100`, Export Version 2, Summarize Data an.
 5. Batch-Split-Kriterium, `session-id`-Verhalten über Batches, erwartete Statuscodes, Retry-Verhalten.
 6. Konkrete Wertformate der Header `automation-aggregation` / `automation-period`.
 7. Vollständige aktuelle Liste der Time-Grouping-Optionen.
+8. Stabilität des `source`-Strings unter Summarize Data bzw. bei wechselnden Geräte-Sets: Der
+   Dedupe-Key enthält `source`, ein geänderter String erzeugt Dubletten. Mit einer echten Payload
+   prüfen (C8).
+9. `asleep_min` ohne `totalSleep` ist eine Ableitung (core+deep+rem+asleep), nicht verifiziert.
 
 Empfehlung: Sobald Max HAE eingerichtet hat, eine echte Payload (lokal, **nicht committen**) gegen
 diese Doku prüfen und die Punkte 1–2 abhaken.

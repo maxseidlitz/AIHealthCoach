@@ -26,6 +26,7 @@ M0 #1 und M1 #2 warten auf Merge. M2: Bauen (P1, P2, Tests). Danach Pause (S5), 
 ## Für spätere Meilensteine vorgemerkt
 - M6: missing_measurement feuert täglich, solange ein überfälliger Check open ist – expire_checks muss Checks auf expired setzen.
 - M8: GitHub Actions auf Commit-SHAs pinnen.
+- M6/M8: raw_payloads processed_at/Status-Marker; Schritte-Dedupe HAE↔iOS (M7); nach HAE-Einrichtung echte Payload per scripts/check_hae_payload.py prüfen (C8, source-Stabilität).
 
 ## Versuche (Fix-Schleife)
 <!-- Format: YYYY-MM-DD Mn | Fehlerbild | Versuch | Ergebnis -->
