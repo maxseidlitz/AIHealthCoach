@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -36,3 +37,8 @@ def test_health_degraded_when_db_unreachable(client: TestClient, tmp_path: Path)
     resp = client.get("/health")
     assert resp.status_code == 503
     assert resp.json() == {"status": "degraded", "db": "error"}
+
+
+@pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
+def test_api_docs_disabled_by_default(client: TestClient, path: str) -> None:
+    assert client.get(path).status_code == 404

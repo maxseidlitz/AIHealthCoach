@@ -15,7 +15,16 @@ from app.db.session import get_session
 logging.basicConfig(level=get_settings().log_level.upper())
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="Baseline", version="0.1.0")
+# Interactive docs and the OpenAPI schema reveal the API surface; only expose them in demo mode.
+_docs_enabled = get_settings().demo_mode
+
+app = FastAPI(
+    title="Baseline",
+    version="0.1.0",
+    docs_url="/docs" if _docs_enabled else None,
+    redoc_url="/redoc" if _docs_enabled else None,
+    openapi_url="/openapi.json" if _docs_enabled else None,
+)
 
 
 @app.get("/health")
