@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      # https://github.com/astral-sh/setup-uv
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.11.32"
+      - name: Install Python 3.12
+        run: uv python install 3.12
+      - name: Sync dependencies
+        run: cd server && uv sync --frozen
+      - name: Quality gate
+        run: bash scripts/gate.sh
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Build server image (linux/amd64, no push)
+        run: docker build --platform linux/amd64 -t baseline-api:ci server
