@@ -17,19 +17,33 @@ services:
       - "127.0.0.1:8000:8000"
     restart: unless-stopped
     mem_limit: 384m
+    # Hardening: immutable root fs (only /data and /tmp writable), no privilege escalation, no caps.
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
 
   # web: static PWA build, follows in M5 (served by api or Caddy, brief §4).
 
   # ntfy server, Docker usage: https://docs.ntfy.sh/install/#docker
   ntfy:
-    image: binwiederhier/ntfy:v2.38.3
+    # Pinned by digest (tag kept for readability); bump tag and digest together.
+    image: binwiederhier/ntfy:v2.38.3@sha256:874299b207a9815e7a0cf551b3a094241db7604fa2d274bbd86f569154b6ea51
     platform: linux/amd64
     command: ["serve"]
     environment:
       TZ: Europe/Berlin
+      # Access control, https://docs.ntfy.sh/config/#access-control : user DB in the
+      # ntfy-auth volume, anonymous users may neither read nor write any topic.
+      NTFY_AUTH_FILE: /var/lib/ntfy/user.db
+      NTFY_AUTH_DEFAULT_ACCESS: deny-all
     volumes:
       - ntfy-cache:/var/cache/ntfy
       - ntfy-config:/etc/ntfy
+      - ntfy-auth:/var/lib/ntfy
     ports:
       - "127.0.0.1:8080:80"
     healthcheck:
@@ -41,8 +55,13 @@ services:
       start_period: 40s
     restart: unless-stopped
     mem_limit: 128m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
 
 volumes:
   api-data:
   ntfy-cache:
   ntfy-config:
+  ntfy-auth:

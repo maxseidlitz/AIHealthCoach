@@ -44,6 +44,21 @@ mit `DEMO_MODE=true` erlaubt; ohne Demo-Modus bricht das Skript mit Exit-Code 1 
 Der Container führt beim Start `alembic upgrade head` aus. Die SQLite-Datei liegt im Volume
 unter `/data/baseline.db`, ntfy ist unter `http://127.0.0.1:8080` erreichbar.
 
+### ntfy-Zugang
+
+ntfy läuft mit `auth-default-access: deny-all` ([Doku](https://docs.ntfy.sh/config/#access-control)):
+anonym darf niemand lesen oder schreiben. Einmalig einen User mit Schreibrecht auf das Topic
+anlegen und ein Token erzeugen (Passwort wird interaktiv abgefragt):
+
+```bash
+docker compose -f deploy/docker-compose.yml exec ntfy ntfy user add baseline
+docker compose -f deploy/docker-compose.yml exec ntfy ntfy access baseline '<NTFY_TOPIC>' rw
+docker compose -f deploy/docker-compose.yml exec ntfy ntfy token add baseline
+```
+
+Das ausgegebene Token (`tk_...`) als `NTFY_TOKEN` in `deploy/.env` eintragen. Zum Abonnieren in
+der ntfy-App denselben User (oder einen eigenen mit `ro`-Recht) verwenden.
+
 ### Zugriff über Tailscale
 
 Der Server ist nur im Tailnet erreichbar, am Router wird nichts freigegeben

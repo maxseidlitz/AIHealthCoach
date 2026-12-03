@@ -41,6 +41,7 @@ SETTINGS_ENV_VARS = (
     "VAPID_SUBJECT",
     "NTFY_URL",
     "NTFY_TOPIC",
+    "NTFY_TOKEN",
     "LOG_LEVEL",
 )
 

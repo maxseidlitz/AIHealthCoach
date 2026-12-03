@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     vapid_subject: str | None = None
     ntfy_url: str | None = None
     ntfy_topic: str | None = None
+    # Access token of the ntfy publisher user (ntfy runs with deny-all default access).
+    ntfy_token: SecretStr | None = None
 
 
 @lru_cache

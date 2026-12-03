@@ -31,6 +31,7 @@ def test_optional_secrets_default_to_none() -> None:
     assert s.anthropic_api_key is None
     assert s.app_password_hash is None
     assert s.session_secret is None
+    assert s.ntfy_token is None
 
 
 def test_env_without_prefix_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -51,6 +52,7 @@ SECRET_FIELDS = (
     "app_password_hash",
     "session_secret",
     "vapid_private_key",
+    "ntfy_token",
 )
 
 
