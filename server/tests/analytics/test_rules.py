@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.analytics.rules import evaluate_rules
+from app.analytics.rules import RULES, SUMMARY_LOOKBACK_DAYS, evaluate_rules
 from app.db.models import CalendarEvent, Insight
 from tests.analytics.factories import (
     BERLIN,
@@ -283,6 +283,43 @@ def test_existing_dedupe_key_blocks_rule(session: Session) -> None:
     session.flush()
     assert evaluate_rules(session, NOON) == []
     assert insight_count(session) == 1
+
+
+def test_unrelated_key_with_same_date_does_not_block(session: Session) -> None:
+    session.add(
+        Insight(
+            created_at=NOON - timedelta(hours=2),
+            kind="other",
+            severity="low",
+            title="fremd",
+            body="fremd",
+            dedupe_key=f"x_missing_measurement:{T.isoformat()}",
+            delivered_at=None,
+        )
+    )
+    add_health_check(session, NOON - timedelta(hours=1))
+    session.flush()
+    got = by_kind(evaluate_rules(session, NOON))
+    _assert_insight(got["missing_measurement"], "missing_measurement", "low")
+
+
+def test_emitted_kinds_are_registered_rules(session: Session) -> None:
+    for k in range(0, 3):
+        add_summary(session, ago(k), sleep_h=6.5)
+    add_health_check(session, NOON - timedelta(hours=1))
+    session.flush()
+    got = evaluate_rules(session, berlin(T, 20))
+    assert got
+    assert {i.kind for i in got} <= set(RULES)
+
+
+def test_hrv_streak_with_long_history_outside_lookback(session: Session) -> None:
+    # 200 days of history; only the last SUMMARY_LOOKBACK_DAYS + 1 are loaded.
+    for k in range(SUMMARY_LOOKBACK_DAYS + 1, 200):
+        add_summary(session, ago(k), hrv_ms=10.0)  # outside every rule window
+    _hrv_streak_summaries(session, 3)
+    got = by_kind(evaluate_rules(session, NOON))
+    _assert_insight(got["hrv_streak"], "hrv_streak", "medium")
 
 
 def test_returned_insights_are_persisted(session: Session) -> None:

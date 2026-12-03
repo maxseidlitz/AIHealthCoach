@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.analytics.baselines import BASELINE_WINDOW_DAYS
 from app.analytics.patterns import hrv_streak, preview_load, sleep_debt
 from app.analytics.timeutil import day_bounds, local_day
 from app.config import get_settings
@@ -26,6 +27,16 @@ SLEEP_DEBT_MIN_H = 3.0
 HEAVY_WEEK_MIN_H = 24.0
 PREVIEW_DAYS = 5
 CHECKIN_REMINDER_AT = time(19, 0)
+# daily_summary is loaded only for [today - SUMMARY_LOOKBACK_DAYS, today]: enough for
+# the 30-day baseline, the 7-day sleep debt and an HRV streak of up to 31 days.
+SUMMARY_LOOKBACK_DAYS = BASELINE_WINDOW_DAYS + 31
+RULES: tuple[str, ...] = (
+    "hrv_streak",
+    "sleep_debt",
+    "heavy_week",
+    "missing_checkin",
+    "missing_measurement",
+)
 
 
 def _fmt_num(v: float) -> str:
@@ -49,7 +60,12 @@ def dedupe_key(rule: str, day: date) -> str:
 def _summaries(session: Session, today: date) -> dict[date, DailySummary]:
     return {
         row.date: row
-        for row in session.scalars(select(DailySummary).where(DailySummary.date <= today))
+        for row in session.scalars(
+            select(DailySummary).where(
+                DailySummary.date >= today - timedelta(days=SUMMARY_LOOKBACK_DAYS),
+                DailySummary.date <= today,
+            )
+        )
     }
 
 
@@ -64,7 +80,9 @@ def evaluate_rules(session: Session, now: datetime) -> list[Insight]:
     rows = _summaries(session, today)
     existing = set(
         session.scalars(
-            select(Insight.dedupe_key).where(Insight.dedupe_key.like(f"%:{today.isoformat()}"))
+            select(Insight.dedupe_key).where(
+                Insight.dedupe_key.in_([dedupe_key(rule, today) for rule in RULES])
+            )
         )
     )
 
@@ -105,7 +123,10 @@ _Emit = Callable[[str, str, str, str], None]
 
 
 def _rule_hrv_streak(rows: dict[date, DailySummary], today: date, emit: _Emit) -> None:
-    streak = hrv_streak({d: r.hrv_ms for d, r in rows.items()}, today)
+    # The loaded window holds at most SUMMARY_LOOKBACK_DAYS + 1 days.
+    streak = hrv_streak(
+        {d: r.hrv_ms for d, r in rows.items()}, today, max_days=SUMMARY_LOOKBACK_DAYS + 1
+    )
     if streak < HRV_STREAK_MIN:
         return
     row = rows.get(today)
