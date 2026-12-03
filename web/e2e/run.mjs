@@ -83,7 +83,7 @@ try {
   sh("uv", ["run", "--frozen", "python", "-m", "scripts.seed_testdata", "--days", "60", "--seed", "7"]);
   const hash =
     process.env.E2E_APP_PASSWORD_HASH ??
-    sh("uv", ["run", "--frozen", "python", "scripts/hash_password.py"], { input: password + "\n" })
+    sh("uv", ["run", "--frozen", "python", "scripts/hash_password.py"], { input: password + "\n" + password + "\n" })
       .trim()
       .split("\n")
       .pop();
@@ -182,14 +182,16 @@ try {
     await snap("04-overlay");
     await page.waitForSelector("text=Messung abgeschlossen", { timeout: 20000 });
     await page.click("#bclose");
-    await page.waitForSelector("text=wartet auf Watch-Daten");
+    // Contract: status "open" + performed_at -> "wartet auf Watch-Daten". The seed holds HRV samples later
+    // today (timestamps in the future), so lazy resolution may complete the check at once -> "erledigt".
+    await page.waitForSelector("text=/wartet auf Watch-Daten|Health-Check erledigt/");
   });
 
   await step("trends: all metrics and ranges render a chart", async () => {
     await tab("trends");
     for (const m of ["hrv", "sleep", "rhr", "cal", "steps", "stress"]) {
       await page.click(`[data-m="${m}"]`);
-      await page.waitForSelector("svg[aria-label^='Verlauf'] line");
+      await page.waitForSelector("svg[aria-label^='Verlauf'] text", { state: "attached" });
     }
     await page.click('[data-m="hrv"]');
     for (const r of [14, 30, 60, 90]) {

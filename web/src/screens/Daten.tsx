@@ -11,11 +11,16 @@ import type { MemoryItem, Settings } from "../types";
 function Share({ s, onChange }: { s: Settings; onChange: (s: Settings) => void }): ReactNode {
   const [goal, setGoal] = useState(s.goal);
   const [err, setErr] = useState("");
+  // Optimistic update: show the change at once, roll back if the server rejects it.
   const put = async (p: Parameters<typeof api.putSettings>[0]): Promise<void> => {
+    const prev = s;
+    onChange({ ...s, ...p });
     try {
       onChange(await api.putSettings(p));
       setErr("");
     } catch (e) {
+      onChange(prev);
+      if ("goal" in p) setGoal(prev.goal);
       setErr(errorMessage(e));
     }
   };
