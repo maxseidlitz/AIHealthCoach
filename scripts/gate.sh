@@ -16,13 +16,14 @@ fi
 
 if [ -d server ]; then
   cd server
+  run() { if command -v uv >/dev/null; then uv run --frozen "$@"; else "$@"; fi; }
   step "ruff"
-  ruff check .
-  ruff format --check .
+  run ruff check .
+  run ruff format --check .
   step "mypy"
-  mypy
+  run mypy
   step "pytest"
-  pytest -q
+  run pytest -q
   cd ..
 fi
 
