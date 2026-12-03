@@ -26,6 +26,18 @@ Qualitäts-Gate (ruff, mypy, pytest, Secret-Scan, Compose-Check) aus dem Repo-Ro
 bash scripts/gate.sh
 ```
 
+## Analytik
+
+Die Tabelle `daily_summary` enthält pro lokalem Kalendertag (Zeitzone `TIMEZONE`) die
+abgeleiteten Tageswerte: Schlaf (h), Morgen-HRV (ms), Ruhepuls, Schritte, Kalenderlast und
+Termine, Arbeitsstunden (`WORK_CALENDARS`), Trainingsminuten, Stress/Energie aus den Check-ins
+und den Readiness-Score. Sie wird über `recompute_days`/`recompute_all` neu berechnet
+(höchstens 730 Tage zurück); das Seed-Skript füllt sie am Ende automatisch.
+
+Formeln und Schwellen sind in [docs/loop/m1-plan.md](docs/loop/m1-plan.md) definiert und liegen
+im Code unter `server/app/analytics/` (`summary.py` Tageswerte, `baselines.py`, `readiness.py`,
+`patterns.py`, `rules.py` für die Insights).
+
 ## Docker
 
 Der Stack (`api` + `ntfy`) läuft als linux/amd64-Image und bindet Ports nur an `127.0.0.1`.

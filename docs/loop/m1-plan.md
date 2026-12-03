@@ -19,7 +19,7 @@ Alle Tagesgrenzen in `settings.timezone` (Europe/Berlin). Pure Funktionen arbeit
 
 **Tageswerte (`daily_summary`, Tag D):**
 - `sleep_h`: Σ `asleep_min` der Schlafsessions, deren `end` lokal auf D fällt, / 60; keine → None.
-- `hrv_ms`: Median der `hrv`-Samples mit lokalem `start` in [D 00:00, D 10:00); keine → erster `hrv`-Wert nach dem Ende der letzten Schlafsession, die auf D endet (am selben Tag); sonst None.
+- `hrv_ms`: Median der `hrv`-Samples mit lokalem `start` in [D 00:00, D 10:00); keine → erster `hrv`-Wert nach dem Ende der Hauptschlafsession (längste `asleep_min`), die auf D endet (am selben Tag); sonst None.
 - `rhr`: Mittelwert der `resting_hr`-Samples mit lokalem `start` an D; keine → None.
 - `steps`: Σ `steps`-Samples an D (int); keine → None.
 - `cal_h`: Dauer der Vereinigung aller nicht-ganztägigen Events, auf D zugeschnitten (überlappende zusammengeführt); keine Events → 0.0.
@@ -108,4 +108,7 @@ Settings-Erweiterung: keine neue (nutzt `timezone`, `work_calendars` (kommagetre
 - Termin-Effekt-Fenster: Folgetag D+1 in [T−89, T].
 - Vorschau-Last: Kalendertage T+1…T+5 (Wortlaut Brief §8), nicht „nächste 5 Tage mit Terminen“ wie im Prototyp. Ein Event über Mitternacht zählt einmal.
 - `recompute_all` schreibt jeden Tag vom frühesten Datenpunkt bis T, auch Tage ohne Daten (Werte None, `cal_h` 0). Keine Zeilen für zukünftige Tage.
-- HRV-Fallback: erster Wert mit `start ≥ Ende` der letzten Schlafsession des Tages.
+- HRV-Fallback: erster Wert mit `start ≥ Ende` der Hauptschlafsession des Tages = längste Session (`asleep_min`, bei Gleichstand die spätere), die auf D endet. Ein Nachmittagsschlaf verschiebt den Wert nicht (Review M1).
+- Recompute-Bereich hart begrenzt: erster Tag ≥ T − `MAX_RECOMPUTE_DAYS` (730), auch bei uralten Datenpunkten (Review M1).
+- `sleep_debt` rundet half-up auf 1 Nachkommastelle (0.25 → 0.3), gemeinsamer Helper `analytics/rounding.py` mit `readiness` (Review M1).
+- Regeln laden `daily_summary` nur für [T − 61, T] (`BASELINE_WINDOW_DAYS + 31`); der HRV-Streak ist entsprechend gedeckelt (Review M1).
