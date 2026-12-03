@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baseline Health-Coach</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ruhig, präzise, wie eine iOS-App mit Coach-Persönlichkeit
+   IDEA: eine Health-App im Liquid-Glass-Stil, die ihre Daten selbst liest
+   PICTURE: Readiness-Ring und Trendkurven, Glas über farbigem Licht
+   COLOUR+TYPE: Nachtblau, Türkis, Indigo, Amber als Warnung; Inter
+   LAYOUT: Mobile-first App, max 520px, schwebende Tab-Leiste */
+:root{color-scheme:dark;--bg:#070B18;--ink:#fff;--mut:rgba(255,255,255,.72);--teal:#5EEAD4;--amber:#FBBF24;--ind:#A5B4FC;--glass:rgba(255,255,255,.09);--line:rgba(255,255,255,.2)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,-apple-system,system-ui,sans-serif;overflow-x:clip}
+.orb{position:fixed;border-radius:50%;filter:blur(90px);pointer-events:none;z-index:0}
+.app{position:relative;z-index:1;max-width:520px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) 18px 130px;display:flex;flex-direction:column;gap:14px}
+.g{background:var(--glass);backdrop-filter:blur(28px) saturate(170%);-webkit-backdrop-filter:blur(28px) saturate(170%);border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 10px 30px rgba(0,0,0,.25);border-radius:24px}
+.card{padding:16px;display:flex;flex-direction:column;gap:10px}
+.lbl{font-size:13px;color:var(--mut)}
+h1{font-size:30px;line-height:1.1;margin:0;letter-spacing:-.02em}
+h2{font-size:17px;margin:0}
+.row{display:flex;gap:10px;align-items:center}
+.sp{justify-content:space-between}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.btn{height:44px;padding:0 16px;border-radius:22px;border:0;background:#fff;color:#0A0F1E;font:600 14px Inter,sans-serif;cursor:pointer}
+.btn.gl{background:rgba(255,255,255,.12);color:#fff;border:1px solid var(--line)}
+.btn:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.chip{display:inline-flex;align-items:center;padding:5px 10px;border-radius:12px;background:rgba(255,255,255,.12);font-size:12px}
+.tabs{position:fixed;left:50%;transform:translateX(-50%);bottom:max(16px,env(safe-area-inset-bottom));width:min(484px,calc(100% - 28px));height:66px;display:flex;justify-content:space-around;align-items:center;z-index:5;border-radius:33px}
+.tabs button{background:none;border:0;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:2px;font:500 11px Inter,sans-serif;padding:6px 12px;border-radius:24px;cursor:pointer;min-height:44px}
+.tabs button.on{background:rgba(255,255,255,.18);color:#fff;font-weight:600}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:#fff;font:500 13px Inter,sans-serif;cursor:pointer}
+.seg button.on{background:#fff;color:#0A0F1E}
+.fig{position:relative;height:190px}.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.msg{max-width:88%;padding:11px 14px;border-radius:20px;font-size:15px;line-height:1.5;overflow-wrap:anywhere}
+.me{align-self:flex-end;background:#fff;color:#0A0F1E;border-bottom-right-radius:6px}
+.ai{align-self:flex-start;border-bottom-left-radius:6px}
+.ai ul{margin:6px 0;padding-left:18px}
+.tool{align-self:flex-start;font-size:12px;color:var(--teal)}
+input,textarea,select{font:16px Inter,sans-serif;color:#fff;background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:14px;padding:10px 12px;width:100%}
+.ev{display:grid;grid-template-columns:56px 1fr auto;gap:10px;font-size:14px;padding:6px 0;border-top:1px solid rgba(255,255,255,.08)}
+.ev:first-child{border-top:0}
+.ovl{position:fixed;inset:0;z-index:10;background:rgba(5,8,18,.75);backdrop-filter:blur(10px);display:none;align-items:center;justify-content:center;padding:20px}
+.ovl.on{display:flex}
+.breath{width:220px;height:220px;border-radius:50%;margin:24px auto;display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:700;background:rgba(94,234,212,.18)}
+.run .breath{animation:br 5s ease-in-out infinite}
+@keyframes br{0%,100%{transform:scale(.72)}50%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.run .breath{animation:none}}
+.lv{flex:1;height:44px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:#fff;font:600 15px Inter,sans-serif;cursor:pointer}
+.lv.on{background:#fff;color:#0A0F1E}
+.bar{height:10px;border-radius:5px;background:rgba(255,255,255,.12)}.bar i{display:block;height:10px;border-radius:5px}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<div class="orb" style="width:300px;height:300px;top:-80px;left:-100px;background:#14B8A6;opacity:.55"></div>
+<div class="orb" style="width:340px;height:340px;top:38%;right:-150px;background:#6366F1;opacity:.6"></div>
+<div class="orb" style="width:280px;height:280px;bottom:-60px;left:-80px;background:#F97316;opacity:.35"></div>
+
+<main class="app" id="app"><p class="lbl">Lade Testdaten …</p></main>
+
+<nav class="tabs g" id="tabs" aria-label="Navigation">
+  <button data-v="heute"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Heute</button>
+  <button data-v="trends"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 20V11M12 20V5M19 20v-6"/></svg>Trends</button>
+  <button data-v="coach"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>Coach</button>
+  <button data-v="plaene"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16v15H4zM4 10h16M8 3v4M16 3v4"/></svg>Pläne</button>
+  <button data-v="daten"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Daten</button>
+</nav>
+
+<div class="ovl" id="ovl" role="dialog" aria-modal="true" aria-labelledby="ovlT"><div class="g card" id="ovlBox" style="width:min(420px,100%);text-align:center"></div></div>
+
+<script>
+{
+/* ---------- Hilfen ---------- */
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const DOW=['So','Mo','Di','Mi','Do','Fr','Sa'];
+const fmtDay=s=>{const [y,m,d]=s.split('-').map(Number);const x=new Date(y,m-1,d);return DOW[x.getDay()]+' '+d+'.'+m+'.'};
+const h2m=h=>Math.floor(h)+':'+pad(Math.round((h%1)*60));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const r1=v=>Math.round(v*10)/10;
+const mean=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:0;
+const store={get(k,d){try{const v=localStorage.getItem('bl_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('bl_'+k,JSON.stringify(v))}catch(e){}},clear(){try{Object.keys(localStorage).filter(k=>k.startsWith('bl_')).forEach(k=>localStorage.removeItem(k))}catch(e){}}};
+function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+/* ---------- Testdaten ---------- */
+const TITLES=['Vorlesung','Projektmeeting','Jour fixe','Workshop','Team-Call','Review','Lerngruppe','Kundentermin','1:1','Planung'];
+function makeData(seed){
+  const r=rng(seed),N=60,today=new Date();today.setHours(0,0,0,0);const days=[];
+  for(let i=0;i<N;i++){
+    const d=addDays(today,i-(N-1)),dow=d.getDay(),we=dow===0||dow===6,last=i>=N-4;
+    let cal=we?r1(r()*1.2):r1(2+r()*4.5);if(last)cal=r1(5.4+r()*1.2);if(i===N-1)cal=6.5;
+    const prev=days[i-1]||{cal:3,workout:null};
+    let workout=null;
+    if(dow===2&&r()>.2)workout={type:'Lauf Zone 2',min:45,hard:false};
+    if(dow===4&&r()>.2&&!last)workout={type:'Intervalle',min:35,hard:true};
+    if(dow===0&&r()>.2)workout={type:'Langer Lauf',min:70,hard:false};
+    let stress=clamp(Math.round(1.5+cal*.45+(r()-.5)*1.5),1,5);
+    const hasCheck=r()<.7&&i!==N-1;
+    let sleep=clamp(7.6-Math.max(0,prev.cal-4)*.25-(stress>=4?.4:0)+(r()-.5)*.9,5.3,8.9);
+    let hrv=Math.round(52-Math.max(0,prev.cal-4)*3.2-(prev.workout&&prev.workout.hard?4:0)+(sleep-7.3)*3+(r()-.5)*6);
+    if(last)hrv=[47,45,43,41][i-(N-4)];if(i===N-1)sleep=6.2;
+    const rhr=Math.round(54+(52-hrv)*.25+(r()-.5)*2);
+    const steps=Math.round((we?6000+r()*7000:5000+r()*6000)+(workout?6000:0));
+    days.push({date:ymd(d),cal,meetings:we?(cal>0?1:0):Math.max(1,Math.round(cal*1.1+r()*1.5)),work:we?0:r1(3+r()*4),
+      sleep:r1(sleep),hrv,rhr,steps,workout,stress:hasCheck?stress:null,energy:hasCheck?clamp(Math.round((hrv-38)/5+(sleep-6.5)),1,5):null,extra:[]});
+  }
+  const events={};
+  events[ymd(today)]=[[8.5,1.5,'Vorlesung'],[10.25,1,'Projektmeeting'],[11.5,.5,'Jour fixe'],[13,1.5,'Workshop'],[14.75,.5,'Team-Call'],[15.5,1,'Review'],[16.75,.5,'Lerngruppe']];
+  for(let k=1;k<=7;k++){
+    const d=addDays(today,k),we=d.getDay()===0||d.getDay()===6;let h=we?(r()<.4?1:0):5+r()*2.2,t=8.5,list=[];
+    while(h>0.2){const len=Math.min(h,[.5,1,1.5][Math.floor(r()*3)]);list.push([t,len,TITLES[Math.floor(r()*TITLES.length)]]);t+=len+.25+(r()<.3?.75:0);h-=len}
+    events[ymd(d)]=list;
+  }
+  const t0=ymd(today),p=k=>ymd(addDays(today,k));
+  const plan=[
+    {id:1,date:t0,time:'17:30',title:'Lockerer Lauf, Zone 2',min:30,type:'Training',note:'Ersetzt die Intervalle – HRV unter Baseline',done:false},
+    {id:2,date:t0,time:'18:15',title:'1-Min-Atmung (Health-Check)',min:1,type:'Wellness',note:'Frische HRV nach dem Lauf',done:false},
+    {id:3,date:p(2),time:'18:30',title:'Atmung nach dem letzten Termin',min:10,type:'Wellness',note:'',done:false},
+    {id:4,date:p(3),time:'17:00',title:'Intervalle 6 × 3 Min',min:40,type:'Training',note:'Nur wenn Readiness ≥ 70',done:false},
+    {id:5,date:p(4),time:'21:30',title:'Bildschirm-Stopp, Lesen',min:30,type:'Wellness',note:'',done:false},
+    {id:6,date:p(5),time:'10:00',title:'Langer Lauf',min:60,type:'Training',note:'',done:false}
+  ];
+  return {days,events,plan,checks:[{id:1,kind:'1-Min-Atmung',when:'heute 18:15',why:'Nach dem Lauf brauche ich eine frische HRV, um deine Erholung vom Tag einzuschätzen.',done:false}],seed};
+}
+
+/* ---------- Zustand ---------- */
+let S=store.get('data',null)||makeData(7);
+let chat=store.get('chat',[]),log=store.get('log',[]),settings=store.get('settings',{share:true,goal:'Halbmarathon im April, 3 Einheiten pro Woche',demo:true});
+let view='heute',metric='hrv',range=30,busy=false,sample=null,lastTool='';
+const save=()=>{store.set('data',S);store.set('chat',chat.slice(-40));store.set('log',log.slice(-40));store.set('settings',settings)};
+const today=()=>S.days[S.days.length-1];
+function addLog(x){const d=new Date();log.unshift({t:pad(d.getHours())+':'+pad(d.getMinutes()),x});log=log.slice(0,40);save()}
+
+/* ---------- Analysen (lokal, ohne KI) ---------- */
+function stats(){
+  const D=S.days,t=today(),base=D.slice(-31,-1);
+  const bH=Math.round(mean(base.map(d=>d.hrv))),bR=Math.round(mean(base.map(d=>d.rhr))),bS=r1(mean(base.map(d=>d.sleep)));
+  const hrvNow=t.extra.length?t.extra[t.extra.length-1].hrv:t.hrv;
+  let streak=0;for(let i=D.length-1;i>=0&&D[i].hrv<bH-3;i--)streak++;
+  const ready=Math.round(clamp(62+(t.hrv-bH)*1.6+(t.sleep-7.4)*9-(t.rhr-bR)*2-Math.max(0,t.cal-4)*2.5,5,99));
+  const hi=[],lo=[];for(let i=1;i<D.length;i++)(D[i-1].cal>5?hi:lo).push(D[i].hrv);
+  const debt=r1(D.slice(-7).reduce((s,d)=>s+Math.max(0,7.5-d.sleep),0));
+  const next=Object.keys(S.events).filter(k=>k>t.date).sort().slice(0,5);
+  const nextH=r1(next.reduce((s,k)=>s+S.events[k].reduce((a,e)=>a+e[1],0),0));
+  return {bH,bR,bS,hrvNow,streak,ready,corr:Math.round(mean(lo)-mean(hi)),debt,nextH,nextN:next.reduce((s,k)=>s+S.events[k].length,0)};
+}
+function alerts(st){
+  const t=today(),a=[];
+  if(st.streak>=3)a.push({c:'var(--amber)',h:'HRV seit '+st.streak+' Tagen unter Baseline',x:'Heute '+t.meetings+' Termine ('+t.cal+' h). Intensität raus, Zone 2 rein.'});
+  if(st.debt>=3)a.push({c:'var(--amber)',h:'Schlafdefizit '+h2m(st.debt)+' h in 7 Tagen',x:'Zielzeit fürs Licht aus: 22:45.'});
+  if(st.nextH>=24)a.push({c:'var(--ind)',h:'Volle Woche voraus: '+st.nextN+' Termine',x:st.nextH+' h in den nächsten 5 Tagen. Ich plane Erholung hinter den letzten Termin.'});
+  if(t.stress==null)a.push({c:'var(--teal)',h:'Check-in fehlt heute',x:'Wie gestresst bist du? Zwei Taps reichen.'});
+  return a;
+}
+function readyText(v){return v>=80?['Gut erholt','var(--teal)']:v>=60?['Eingeschränkt erholt','var(--amber)']:['Wenig erholt','#FB923C']}
+
+/* ---------- Views ---------- */
+function vHeute(){
+  const t=today(),st=stats(),[rt,rc]=readyText(st.ready),off=251.3*(1-st.ready/100),al=alerts(st);
+  const ev=(S.events[t.date]||[]).map(e=>`<div class="ev"><span class="lbl">${h2m(e[0])}</span><span>${esc(e[2])}</span><span class="lbl">${e[1]*60} Min</span></div>`).join('');
+  const checks=S.checks.map(c=>`<div class="g card"><div class="row"><div style="width:40px;height:40px;border-radius:50%;background:rgba(94,234,212,.2);display:flex;align-items:center;justify-content:center;flex:none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5EEAD4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg></div><div style="flex:1"><div class="lbl">${c.done?'Health-Check erledigt':'Health-Check angefragt · '+esc(c.when)}</div><div style="font-size:15px">${esc(c.done?c.result:c.kind+' – '+c.why)}</div></div>${c.done?'':`<button class="btn" data-measure="${c.id}">Messen</button>`}</div></div>`).join('');
+  const lv=(k,v)=>[1,2,3,4,5].map(n=>`<button class="lv${v===n?' on':''}" data-ci="${k}" data-n="${n}" aria-label="${k==='stress'?'Stress':'Energie'} ${n}">${n}</button>`).join('');
+  return `<div class="row sp"><div><div class="lbl">${esc(fmtDay(t.date))} · Testdaten</div><h1>Hallo Max</h1></div></div>
+  <section class="g card"><div class="row" style="gap:16px"><svg width="104" height="104" viewBox="0 0 96 96" role="img" aria-label="Readiness ${st.ready} von 100"><circle cx="48" cy="48" r="40" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="10"/><circle cx="48" cy="48" r="40" fill="none" stroke="${rc}" stroke-width="10" stroke-linecap="round" stroke-dasharray="251.3" stroke-dashoffset="${off}" transform="rotate(-90 48 48)"/><text x="48" y="56" text-anchor="middle" fill="#fff" font-size="26" font-weight="700" font-family="Inter">${st.ready}</text></svg>
+  <div style="flex:1"><div class="lbl">Readiness</div><div style="font-size:20px;font-weight:600">${rt}</div><div style="font-size:14px;color:var(--mut)">HRV ${t.hrv} ms (Baseline ${st.bH}), ${h2m(t.sleep)} h Schlaf, ${t.meetings} Termine heute.</div></div></div></section>
+  <div class="grid2">${[['HRV',st.hrvNow,'ms',(st.hrvNow-st.bH>=0?'+':'')+(st.hrvNow-st.bH)+' ggü. Baseline',st.hrvNow<st.bH-3],['Ruhepuls',t.rhr,'bpm',(t.rhr-st.bR>=0?'+':'')+(t.rhr-st.bR)+' ggü. Baseline',t.rhr>st.bR+2],['Schlaf',h2m(t.sleep),'h','Ø 30 Tage '+h2m(st.bS)+' h',t.sleep<st.bS-.5],['Kalender',t.meetings,'Termine',t.cal+' h gebucht',t.cal>5]].map(m=>`<div class="g card" style="gap:2px"><div class="lbl">${m[0]}</div><div style="font-size:26px;font-weight:600">${m[1]} <span style="font-size:13px">${m[2]}</span></div><div style="font-size:12px;color:${m[4]?'var(--amber)':'var(--mut)'}">${m[3]}</div></div>`).join('')}</div>
+  <section class="g card"><div class="row sp"><h2>Coach-Briefing</h2><span class="chip">KI</span></div><div id="brief" style="font-size:15px">${S.brief?md(S.brief):'<span class="lbl">Der Coach liest deine Daten, deinen Kalender und deine Pläne und fasst den Tag zusammen.</span>'}</div><button class="btn" id="mkBrief">${S.brief?'Briefing aktualisieren':'Briefing erstellen'}</button></section>
+  ${al.length?`<section class="g card"><h2>Proaktive Hinweise</h2>${al.map(a=>`<div style="border-top:1px solid rgba(255,255,255,.08);padding-top:8px"><div style="font-weight:600;color:${a.c}">${esc(a.h)}</div><div style="font-size:14px;color:var(--mut)">${esc(a.x)}</div></div>`).join('')}</section>`:''}
+  ${checks}
+  <section class="g card"><h2>Check-in</h2><div class="lbl">Stress</div><div class="row" style="gap:6px">${lv('stress',t.stress)}</div><div class="lbl">Energie</div><div class="row" style="gap:6px">${lv('energy',t.energy)}</div>${t.stress?`<div style="font-size:14px;color:var(--teal)">Gespeichert. ${t.stress>=4?'Hoher Stress fließt in die Abendempfehlung ein.':'Fließt in die Analyse ein.'}</div>`:''}</section>
+  <section class="g card"><h2>Kalender heute</h2><div>${ev||'<span class="lbl">Keine Termine</span>'}</div></section>`;
+}
+const MET={hrv:['HRV','ms','#5EEAD4'],sleep:['Schlaf','h','#A5B4FC'],rhr:['Ruhepuls','bpm','#FB923C'],cal:['Termin-Last','h','#FBBF24'],steps:['Schritte','','#86EFAC'],stress:['Stress (Check-in)','1–5','#F9A8D4']};
+function vTrends(){
+  const st=stats(),D=S.days.slice(-range),vals=D.map(d=>d[metric]).filter(v=>v!=null);
+  return `<div><div class="lbl">Letzte ${range} Tage · Testdaten</div><h1>Trends</h1></div>
+  <div class="seg">${Object.keys(MET).map(k=>`<button class="${k===metric?'on':''}" data-m="${k}">${MET[k][0]}</button>`).join('')}</div>
+  <section class="g card"><div class="row sp"><h2>${MET[metric][0]}</h2><div class="seg">${[14,30,60].map(n=>`<button class="${n===range?'on':''}" data-r="${n}">${n} T</button>`).join('')}</div></div>
+  <div class="row" style="gap:18px"><div><div class="lbl">Ø</div><div style="font-size:22px;font-weight:600">${r1(mean(vals)).toLocaleString('de-DE')} <span style="font-size:13px">${MET[metric][1]}</span></div></div><div><div class="lbl">Min</div><div style="font-size:22px;font-weight:600">${Math.min(...vals).toLocaleString('de-DE')}</div></div><div><div class="lbl">Max</div><div style="font-size:22px;font-weight:600">${Math.max(...vals).toLocaleString('de-DE')}</div></div></div>
+  <div class="fig"><svg id="chart" role="img" aria-label="Verlauf ${MET[metric][0]}"></svg></div></section>
+  <section class="g card"><div style="font-size:13px;color:var(--teal);font-weight:600">Muster erkannt</div><div style="font-size:16px;font-weight:500">Nach Tagen mit mehr als 5 h Terminen liegt deine HRV am Folgetag im Schnitt <b>${st.corr} ms</b> niedriger.</div>
+  ${[['Nach ruhigen Tagen',Math.round(mean(S.days.filter((d,i)=>i&&S.days[i-1].cal<=5).map(d=>d.hrv)))],['Nach vollen Tagen',Math.round(mean(S.days.filter((d,i)=>i&&S.days[i-1].cal>5).map(d=>d.hrv)))]].map(b=>`<div><div class="row sp" style="font-size:14px"><span>${b[0]}</span><span>${b[1]} ms</span></div><div class="bar"><i style="width:${b[1]/70*100}%;background:var(--teal)"></i></div></div>`).join('')}
+  <button class="btn gl" data-ask="Erklär mir das Muster zwischen Termin-Last und HRV und was ich daraus machen sollte.">Coach dazu fragen</button></section>
+  <section class="g card"><h2>Workouts (${range} Tage)</h2>${D.filter(d=>d.workout).slice(-6).reverse().map(d=>`<div class="ev" style="grid-template-columns:70px 1fr auto"><span class="lbl">${fmtDay(d.date)}</span><span>${d.workout.type}</span><span class="lbl">${d.workout.min} Min</span></div>`).join('')}</section>`;
+}
+function drawChart(){
+  const s=document.getElementById('chart');if(!s)return;
+  const W=s.clientWidth,H=s.clientHeight,D=S.days.slice(-range),pts=D.map((d,i)=>[i,d[metric]]).filter(p=>p[1]!=null);
+  if(!pts.length||!W)return;
+  const vs=pts.map(p=>p[1]),mn=Math.min(...vs),mx=Math.max(...vs),pd=(mx-mn)*.15||1,lo=mn-pd,hi=mx+pd;
+  const x=i=>8+i/(D.length-1)*(W-16),y=v=>8+(1-(v-lo)/(hi-lo))*(H-30);
+  const avg=mean(vs),col=MET[metric][2];
+  let g=`<line x1="0" x2="${W}" y1="${y(avg)}" y2="${y(avg)}" stroke="rgba(255,255,255,.35)" stroke-dasharray="4 4"/><text x="${W-4}" y="${y(avg)-6}" text-anchor="end" fill="rgba(255,255,255,.75)" font-size="11">Ø ${r1(avg).toLocaleString('de-DE')}</text>`;
+  if(metric==='cal'||metric==='steps'||metric==='stress'){const bw=Math.max(3,(W-16)/D.length-3);g+=pts.map(p=>`<rect x="${x(p[0])-bw/2}" y="${y(p[1])}" width="${bw}" height="${H-22-y(p[1])}" rx="2" fill="${col}" opacity=".7"/>`).join('')}
+  else{g+=`<polyline points="${pts.map(p=>x(p[0])+','+y(p[1])).join(' ')}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round"/>`;const l=pts[pts.length-1];g+=`<circle cx="${x(l[0])}" cy="${y(l[1])}" r="4.5" fill="${col}" stroke="#070B18" stroke-width="2"/>`}
+  const step=W<380?Math.ceil(D.length/4):Math.ceil(D.length/6);
+  g+=D.map((d,i)=>i%step===0?`<text x="${x(i)}" y="${H-4}" text-anchor="middle" fill="rgba(255,255,255,.7)" font-size="11">${d.date.slice(8)}.${d.date.slice(5,7)}.</text>`:'').join('');
+  s.innerHTML=g;
+}
+function vCoach(){
+  const chips=['Erstell mir einen Trainingsplan für die nächsten 7 Tage','Warum schlafe ich schlechter?','Wellness-Plan für die volle Woche','Welche Messung fehlt dir?'];
+  return `<div class="row"><div style="width:44px;height:44px;border-radius:50%;background:#14B8A6;display:flex;align-items:center;justify-content:center;flex:none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0A0F1E" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg></div><div><h1 style="font-size:24px">Coach</h1><div class="lbl">Claude · liest deine Daten über Tools</div></div></div>
+  <div id="msgs" style="display:flex;flex-direction:column;gap:10px;min-height:200px">
+  ${chat.length?'':`<div class="msg ai g">Hi Max. Ich sehe 60 Tage Testdaten: Schlaf, HRV, Ruhepuls, Workouts, Termine und Check-ins. Frag mich etwas oder lass dir einen Plan bauen – Pläne landen direkt im Tab „Pläne“.</div>`}
+  ${chat.map(m=>`<div class="msg ${m.role==='user'?'me':'ai g'}">${m.role==='user'?esc(m.content):md(m.content)}</div>`).join('')}
+  <div id="live" class="hide"></div></div>
+  <div class="seg" id="chips">${chips.map(c=>`<button data-ask="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+  <form id="f" class="g row" style="padding:6px 6px 6px 14px;border-radius:28px;position:sticky;bottom:96px"><label for="q" class="hide">Nachricht</label><input id="q" autocomplete="off" placeholder="Frag deinen Coach …" style="border:0;background:transparent;padding:8px 0"><button class="btn" style="width:44px;padding:0" aria-label="Senden">↑</button></form>
+  <div id="cstat" class="lbl"></div>`;
+}
+function vPlaene(){
+  const by={};S.plan.slice().sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).forEach(p=>(by[p.date]=by[p.date]||[]).push(p));
+  const done=S.plan.filter(p=>p.done).length;
+  return `<div><div class="lbl">${esc(settings.goal)}</div><h1>Pläne</h1></div>
+  <section class="g card"><div class="row sp" style="font-size:14px"><span>Erledigt</span><span>${done} von ${S.plan.length}</span></div><div class="bar"><i style="width:${S.plan.length?done/S.plan.length*100:0}%;background:var(--teal)"></i></div>
+  <div class="row" style="flex-wrap:wrap"><button class="btn" data-ask="Passe meinen Plan an meine aktuellen Daten und meinen Kalender an und speichere ihn.">Vom Coach anpassen lassen</button></div></section>
+  ${Object.keys(by).map(k=>`<section class="g card"><h2>${fmtDay(k)}${k===today().date?' · heute':''}</h2>${by[k].map(p=>`<div class="row" style="align-items:flex-start;border-top:1px solid rgba(255,255,255,.08);padding-top:10px">
+  <button aria-label="${p.done?'Als offen markieren':'Als erledigt markieren'}" data-done="${p.id}" style="width:30px;height:30px;flex:none;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:${p.done?'var(--teal)':'transparent'};color:#0A0F1E;font-weight:700;cursor:pointer">${p.done?'✓':''}</button>
+  <div style="flex:1"><div style="font-weight:600;${p.done?'opacity:.6':''}">${esc(p.title)}</div><div class="lbl">${esc(p.time)} · ${esc(p.min)} Min${p.note?' · '+esc(p.note):''}</div></div><span class="chip" style="background:${p.type==='Training'?'rgba(94,234,212,.18)':'rgba(165,180,252,.2)'}">${esc(p.type)}</span>
+  <button aria-label="Löschen" data-del="${p.id}" style="background:none;border:0;color:var(--mut);font-size:20px;cursor:pointer;width:32px">×</button></div>`).join('')}</section>`).join('')||'<p class="lbl">Noch kein Plan.</p>'}`;
+}
+function vDaten(){
+  const n=S.days.length*7+Object.values(S.events).flat().length;
+  return `<div><div class="lbl">Quellen, Freigaben, Agent</div><h1>Daten</h1></div>
+  <section class="g card"><h2>Quellen</h2>${[['Apple Health','Testdaten · 60 Tage · Schlaf, HRV, Ruhepuls, Schritte, Workouts'],['Kalender','Testdaten · heute + 7 Tage'],['Check-ins','In der App erfasst'],['MCP-Server','Gleiche Tools wie hier, lokal für Claude Desktop – geplant']].map(q=>`<div class="row sp" style="border-top:1px solid rgba(255,255,255,.08);padding-top:8px"><div><div style="font-weight:600">${q[0]}</div><div class="lbl">${q[1]}</div></div></div>`).join('')}<div class="lbl">${n} Datenpunkte geladen</div></section>
+  <section class="g card"><h2>Freigabe an die KI</h2><label class="row sp" style="cursor:pointer"><span style="font-size:15px">Tagesdaten an den Coach geben<br><span class="lbl">Aus: Coach sieht nur Zusammenfassungen</span></span><input type="checkbox" id="share" ${settings.share?'checked':''} style="width:24px;height:24px"></label>
+  <label class="lbl" for="goal">Dein Ziel</label><input id="goal" value="${esc(settings.goal)}">
+  <label class="row sp" style="cursor:pointer"><span style="font-size:15px">Demo-Messung (10 s statt 60 s)</span><input type="checkbox" id="demo" ${settings.demo?'checked':''} style="width:24px;height:24px"></label></section>
+  <section class="g card"><h2>Agent-Aktivität</h2>${log.length?log.slice(0,12).map(l=>`<div class="row" style="font-size:14px;align-items:flex-start"><span class="lbl" style="width:44px;flex:none">${esc(l.t)}</span><span>${esc(l.x)}</span></div>`).join(''):'<span class="lbl">Noch nichts.</span>'}</section>
+  <section class="g card"><h2>Testdaten</h2><div class="row" style="flex-wrap:wrap"><button class="btn" id="reload">Neue Testdaten laden</button><button class="btn gl" id="clearChat">Chat leeren</button></div></section>`;
+}
+
+/* ---------- Markdown light ---------- */
+function md(t){return esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').split(/\n{2,}/).map(b=>/^\s*[-•] /m.test(b)?b.replace(/^(?!\s*[-•] ).+$/gm,m=>m+'<br>').replace(/^\s*[-•] (.+)$/gm,'<li>$1</li>').replace(/(<li>.*<\/li>)/s,'<ul>$1</ul>'):b.replace(/\n/g,'<br>')).join('<br><br>')}
+
+/* ---------- Render ---------- */
+const app=document.getElementById('app');
+function render(){
+  app.innerHTML={heute:vHeute,trends:vTrends,coach:vCoach,plaene:vPlaene,daten:vDaten}[view]();
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===view));
+  if(view==='trends')drawChart();
+  if(view==='coach'){const m=document.getElementById('msgs');m.lastElementChild.scrollIntoView({block:'end'})}
+}
+function go(v){view=v;if(location.hash!=='#'+v)history.replaceState(null,'','#'+v);render();window.scrollTo(0,0)}
+const chartRO=new ResizeObserver(()=>{if(view==='trends')drawChart()});chartRO.observe(app);
+
+/* ---------- Tools für Claude (wie im MCP-Server) ---------- */
+const TOOLS=[
+  {name:'get_overview',description:'Heutiger Status: Readiness, Baselines (30 Tage), HRV-Streak, Schlafdefizit, Termin-Last heute und kommende Tage, Ziel des Nutzers.',inputSchema:{type:'object',properties:{}},
+   execute(){const st=stats(),t=today();return{date:t.date,readiness:st.ready,hrv_today:t.hrv,hrv_latest:st.hrvNow,hrv_baseline:st.bH,rhr_today:t.rhr,rhr_baseline:st.bR,sleep_h:t.sleep,sleep_baseline:st.bS,hrv_below_baseline_days:st.streak,sleep_debt_7d_h:st.debt,meetings_today:t.meetings,calendar_h_today:t.cal,next5days_calendar_h:st.nextH,next5days_meetings:st.nextN,hrv_drop_after_busy_days_ms:st.corr,checkin_today:{stress:t.stress,energy:t.energy},goal:settings.goal}}},
+  {name:'get_days',description:'Tageswerte der letzten N Tage (max 30): Schlaf h, HRV ms, Ruhepuls, Schritte, Termin-h, Arbeit-h, Workout, Stress/Energie 1-5.',inputSchema:{type:'object',properties:{days:{type:'integer',minimum:1,maximum:30}},required:['days']},
+   execute({days}){if(!settings.share)throw new Error('Der Nutzer hat Tagesdaten für die KI gesperrt. Nutze get_overview.');return S.days.slice(-clamp(days|0,1,30)).map(d=>({date:d.date,sleep:d.sleep,hrv:d.hrv,rhr:d.rhr,steps:d.steps,cal_h:d.cal,meetings:d.meetings,work_h:d.work,workout:d.workout?d.workout.type+' '+d.workout.min+'min':null,stress:d.stress,energy:d.energy,extra_hrv:d.extra.map(e=>e.hrv)}))}},
+  {name:'get_calendar',description:'Termine ab heute für N Tage (max 8): Startzeit, Dauer, Titel.',inputSchema:{type:'object',properties:{days:{type:'integer',minimum:1,maximum:8}},required:['days']},
+   execute({days}){return Object.keys(S.events).sort().filter(k=>k>=today().date).slice(0,clamp(days|0,1,8)).map(k=>({date:k,events:S.events[k].map(e=>({start:h2m(e[0]),min:e[1]*60,title:e[2]}))}))}},
+  {name:'get_plan',description:'Aktueller Trainings- und Wellnessplan.',inputSchema:{type:'object',properties:{}},execute(){return S.plan}},
+  {name:'save_plan',description:'Speichert einen neuen Plan, der den bisherigen ersetzt und im Tab Pläne erscheint. Einheiten in freie Kalender-Slots legen. date als YYYY-MM-DD, time HH:MM, type Training oder Wellness.',
+   inputSchema:{type:'object',properties:{items:{type:'array',items:{type:'object',properties:{date:{type:'string'},time:{type:'string'},title:{type:'string'},min:{type:'integer'},type:{type:'string',enum:['Training','Wellness']},note:{type:'string'}},required:['date','time','title','min','type']}}},required:['items']},
+   execute({items}){if(!Array.isArray(items)||!items.length)throw new Error('items leer');S.plan=items.slice(0,30).map((p,i)=>({id:Date.now()+i,date:String(p.date).slice(0,10),time:String(p.time).slice(0,5),title:String(p.title).slice(0,80),min:p.min|0,type:p.type==='Wellness'?'Wellness':'Training',note:String(p.note||'').slice(0,100),done:false}));addLog('Coach hat den Plan neu erstellt ('+S.plan.length+' Einheiten)');save();return{saved:S.plan.length}}},
+  {name:'request_health_check',description:'Fordert eine Messung beim Nutzer an (erscheint auf dem Heute-Screen), z. B. 1-Min-Atmung für frische HRV.',inputSchema:{type:'object',properties:{when:{type:'string'},why:{type:'string'}},required:['when','why']},
+   execute({when,why}){const id=Date.now();S.checks.unshift({id,kind:'1-Min-Atmung',when:String(when).slice(0,40),why:String(why).slice(0,160),done:false});addLog('Health-Check angefragt: '+String(when).slice(0,40));save();return{ok:true}}}
+];
+const SYS=()=>`Du bist der Coach in der App „Baseline“ für Max. Sprache: Deutsch, du-Form, knapp, konkret, mit echten Zahlen aus den Tools. Heute ist ${fmtDay(today().date)} (${today().date}). Die Daten sind Testdaten aus Apple Health, Kalender und Check-ins. Nutze die Tools, statt zu raten. Pläne immer mit save_plan speichern und Einheiten in freie Kalender-Slots legen. Keine Diagnosen; bei Warnsignalen auf Ärztin oder Arzt verweisen. Höchstens etwa 150 Wörter, kurze Absätze oder „- “-Listen, **fett** sparsam.`;
+
+async function ask(q){
+  if(busy||!q.trim())return;
+  if(!sample){go('coach');document.getElementById('cstat').textContent='Die KI-Anbindung ist in dieser Ansicht nicht verfügbar.';return}
+  busy=true;chat.push({role:'user',content:q.trim()});save();go('coach');
+  const live=document.getElementById('live');live.className='msg ai g';live.textContent='Coach denkt …';
+  const msgs=chat.slice(-12).map((m,i,a)=>({role:m.role,content:i===a.length-1?SYS()+'\n\nNachricht von Max: '+m.content:m.content}));
+  const wrapped=TOOLS.map(t=>({...t,execute:async(inp)=>{const st=document.getElementById('cstat');if(st)st.textContent='Liest: '+t.name;addLog('Coach nutzt '+t.name);return t.execute(inp||{})}}));
+  try{
+    const res=await sample(msgs,{tools:wrapped,cache:false,onText:({text})=>{const l=document.getElementById('live');if(l){l.innerHTML=md(text);l.scrollIntoView({block:'end'})}}});
+    chat.push({role:'assistant',content:res.text||'(keine Antwort)'});
+  }catch(e){chat.push({role:'assistant',content:e&&e.code==='rate_limited'?'Gerade zu viele Anfragen. Versuch es gleich nochmal.':e&&e.code==='not_granted'?'Die KI-Anbindung wurde nicht freigegeben.':'Da ist etwas schiefgelaufen: '+((e&&e.message)||'unbekannt')})}
+  busy=false;save();if(view==='coach')render();
+}
+async function brief(){
+  if(busy)return;const el=document.getElementById('brief');if(!sample){el.textContent='Die KI-Anbindung ist in dieser Ansicht nicht verfügbar.';return}
+  busy=true;el.textContent='Coach liest deine Daten …';addLog('Briefing angefordert');
+  try{const res=await sample([{role:'user',content:SYS()+'\n\nAufgabe: Erstelle das Tagesbriefing für heute. Lies get_overview und get_calendar (2 Tage). Format: 1 Satz Lage, dann 3 „- “-Punkte mit konkreten Uhrzeiten für Training, Erholung, Schlaf. Höchstens 90 Wörter. Keine Überschrift.'}],{tools:TOOLS.filter(t=>t.name.startsWith('get')),cache:false,onText:({text})=>{const b=document.getElementById('brief');if(b)b.innerHTML=md(text)}});
+    S.brief=res.text;addLog('Briefing erstellt');save()}catch(e){S.brief=null;const b=document.getElementById('brief');if(b)b.textContent=e&&e.code==='not_granted'?'Die KI-Anbindung wurde nicht freigegeben.':'Briefing fehlgeschlagen. Später erneut versuchen.'}
+  busy=false;if(view==='heute')render();
+}
+
+/* ---------- Messung ---------- */
+const ovl=document.getElementById('ovl'),box=document.getElementById('ovlBox');let timer=null;
+function measure(id){
+  const c=S.checks.find(x=>x.id==id);if(!c)return;
+  box.innerHTML=`<div class="lbl">Health-Check · Apple Watch</div><h1 id="ovlT" style="font-size:24px">1-Min-Atmung</h1><div style="font-size:14px;color:var(--mut)">${esc(c.why)}</div><div id="bw"><div class="breath" id="bc">${settings.demo?10:60} s</div></div><div id="bh" class="lbl">Setz dich ruhig hin.</div><div class="row" style="justify-content:center;flex-wrap:wrap"><button class="btn" id="bstart">Messung starten</button><button class="btn gl" id="bclose">Abbrechen</button></div>`;
+  ovl.classList.add('on');document.getElementById('bstart').focus();
+  document.getElementById('bclose').onclick=closeOvl;
+  document.getElementById('bstart').onclick=e=>{
+    e.target.remove();let s=settings.demo?10:60;document.getElementById('bw').className='run';document.getElementById('bh').textContent='Atme mit dem Kreis: einatmen, wenn er wächst.';
+    timer=setInterval(()=>{s--;const bc=document.getElementById('bc');if(bc)bc.textContent=s+' s';if(s<=0){clearInterval(timer);finish(c)}},1000);
+  };
+}
+function finish(c){
+  const t=today(),st=stats(),v=t.hrv+4+Math.round(Math.random()*5),d=new Date();
+  t.extra.push({hrv:v,t:pad(d.getHours())+':'+pad(d.getMinutes())});c.done=true;c.result='HRV '+v+' ms · '+(v-t.hrv>=0?'+':'')+(v-t.hrv)+' ms seit heute Morgen';
+  addLog('Neue Messung: HRV '+v+' ms');save();
+  box.innerHTML=`<div class="lbl">Ergebnis</div><h1 id="ovlT" style="font-size:26px">HRV ${v} ms</h1><div style="font-size:15px">${v>=st.bH?'Zurück auf Baseline. Morgen ist wieder mehr Intensität drin.':'Die Erholung läuft, liegt aber noch '+(st.bH-v)+' ms unter deiner Baseline. Der Plan für morgen bleibt locker.'}</div><div class="row" style="justify-content:center"><button class="btn" id="bclose">Fertig</button></div>`;
+  document.getElementById('bclose').onclick=closeOvl;document.getElementById('bclose').focus();
+}
+function closeOvl(){clearInterval(timer);ovl.classList.remove('on');render()}
+
+/* ---------- Events ---------- */
+document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(b.dataset.v)});
+app.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.ask)ask(d.ask);
+  else if(d.m){metric=d.m;render()}
+  else if(d.r){range=+d.r;render()}
+  else if(d.ci){const t=today();t[d.ci]=+d.n;if(d.ci==='stress')addLog('Check-in: Stress '+d.n);save();render()}
+  else if(d.measure)measure(d.measure);
+  else if(d.done){const p=S.plan.find(x=>x.id==d.done);if(p){p.done=!p.done;save();render()}}
+  else if(d.del){S.plan=S.plan.filter(x=>x.id!=d.del);save();render()}
+  else if(b.id==='mkBrief')brief();
+  else if(b.id==='reload'){S=makeData(Math.floor(Math.random()*1e6));chat=[];log=[];addLog('Neue Testdaten geladen (60 Tage)');save();render()}
+  else if(b.id==='clearChat'){chat=[];save();render()}
+});
+app.addEventListener('submit',e=>{e.preventDefault();const q=document.getElementById('q');const v=q.value;q.value='';ask(v)});
+app.addEventListener('change',e=>{
+  if(e.target.id==='share'){settings.share=e.target.checked;save()}
+  if(e.target.id==='demo'){settings.demo=e.target.checked;save()}
+  if(e.target.id==='goal'){settings.goal=e.target.value.slice(0,120);save()}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ovl.classList.contains('on'))closeOvl()});
+window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(['heute','trends','coach','plaene','daten'].includes(h)&&h!==view){view=h;render()}});
+
+/* ---------- Start ---------- */
+const h0=location.hash.slice(1);if(['heute','trends','coach','plaene','daten'].includes(h0))view=h0;
+if(!log.length){const st=stats();addLog('Testdaten geladen: 60 Tage Apple Health + Kalender');addLog('Baseline berechnet: HRV '+st.bH+' ms, Ruhepuls '+st.bR+' bpm');alerts(st).forEach(a=>addLog('Hinweis erzeugt: '+a.h))}
+render();
+if(window.claude&&window.claude.use)window.claude.use('sample').then(s=>{sample=s}).catch(()=>{});
+}
+</script>
+</body>
+</html>
