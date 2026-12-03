@@ -92,10 +92,21 @@ class Workout(Base):
 
 
 class CalendarEvent(Base):
+    """One calendar occurrence, identified by (UID, RECURRENCE-ID).
+
+    RFC 5545 §3.8.4.7 (UID) and §3.8.4.4 (RECURRENCE-ID),
+    https://www.rfc-editor.org/rfc/rfc5545#section-3.8.4.4: all instances of a
+    recurring event share the UID; an instance is identified by its RECURRENCE-ID.
+    ``recurrence_id`` is ``""`` for non-recurring events (and the master), otherwise
+    the RECURRENCE-ID as UTC ISO-8601 string (ADR 0002).
+    """
+
     __tablename__ = "calendar_events"
+    __table_args__ = (UniqueConstraint("uid", "recurrence_id"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    uid: Mapped[str] = mapped_column(String(255), unique=True)
+    uid: Mapped[str] = mapped_column(String(255))
+    recurrence_id: Mapped[str] = mapped_column(String(64), default="", server_default="")
     calendar: Mapped[str] = mapped_column(String(128))
     title: Mapped[str] = mapped_column(Text, default="")
     start: Mapped[dt.datetime] = mapped_column(UTCDateTime, index=True)

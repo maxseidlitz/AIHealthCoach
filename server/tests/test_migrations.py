@@ -97,7 +97,7 @@ def test_unique_constraints_exist_in_migrated_db(engine: Engine) -> None:
 
     for table in ("samples", "sleep_sessions", "workouts"):
         assert frozenset({"source", "source_id"}) in unique_column_sets(table), table
-    assert frozenset({"uid"}) in unique_column_sets("calendar_events")
+    assert frozenset({"uid", "recurrence_id"}) in unique_column_sets("calendar_events")
     assert frozenset({"dedupe_key"}) in unique_column_sets("insights")
 
 

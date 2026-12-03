@@ -1,8 +1,9 @@
 """Identity and time model (brief §6, plan M0 interfaces, ADR 0002).
 
 - (source, source_id) unique on samples / sleep_sessions / workouts -> idempotent import.
-- calendar_events.uid and insights.dedupe_key unique.
-- All datetimes stored as UTC and returned tz-aware.
+- calendar_events (uid, recurrence_id) unique (RFC 5545 §3.8.4.4), insights.dedupe_key unique.
+- All datetimes stored as UTC and returned tz-aware; naive datetimes are rejected.
+- CHECK constraints from the migration reject out-of-range values.
 All values are synthetic.
 """
 
@@ -65,7 +66,7 @@ def make_workout(source: str = "hae", source_id: str = "w-1") -> Workout:
     )
 
 
-def make_event(uid: str = "evt-1@example.invalid") -> CalendarEvent:
+def make_event(uid: str = "evt-1@example.invalid", recurrence_id: str = "") -> CalendarEvent:
     return CalendarEvent(
         uid=uid,
         calendar="Arbeit",
@@ -79,6 +80,7 @@ def make_event(uid: str = "evt-1@example.invalid") -> CalendarEvent:
 
 def make_insight(dedupe_key: str = "hrv_streak:2026-11-30") -> Insight:
     return Insight(
+        recurrence_id=recurrence_id,
         created_at=T0,
         kind="hrv_streak",
         severity="warn",
@@ -123,7 +125,7 @@ def test_different_source_id_same_source_allowed(session: Session, kind: str) ->
     session.commit()
 
 
-def test_calendar_event_uid_unique(session: Session) -> None:
+def test_calendar_event_uid_unique_for_non_recurring(session: Session) -> None:
     session.add(make_event("same@example.invalid"))
     session.commit()
     session.add(make_event("same@example.invalid"))
@@ -143,6 +145,32 @@ def test_insight_dedupe_key_unique(session: Session) -> None:
     session.rollback()
     session.add(make_insight("k2"))
     session.commit()
+
+
+def test_recurring_instances_share_uid(session: Session) -> None:
+    uid = "weekly@example.invalid"
+    session.add(make_event(uid, ""))  # master / non-recurring
+    session.add(make_event(uid, "2026-12-07T09:00:00+00:00"))
+    session.add(make_event(uid, "2026-12-14T09:00:00+00:00"))
+    session.commit()
+    session.add(make_event(uid, "2026-12-07T09:00:00+00:00"))
+    with pytest.raises(IntegrityError):
+        session.commit()
+    session.rollback()
+
+
+def test_recurrence_id_defaults_to_empty(session: Session) -> None:
+    ev = CalendarEvent(
+        uid="plain@example.invalid",
+        calendar="Arbeit",
+        title="Termin",
+        start=T0,
+        end=T0 + timedelta(hours=1),
+        updated_at=T0,
+    )
+    session.add(ev)
+    session.commit()
+    assert ev.recurrence_id == ""
 
 
 def _assert_utc_aware(value: datetime | None, expected: datetime) -> None:

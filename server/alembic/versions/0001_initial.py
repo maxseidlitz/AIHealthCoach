@@ -33,6 +33,7 @@ def upgrade() -> None:
         "calendar_events",
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("uid", sa.String(length=255), nullable=False),
+        sa.Column("recurrence_id", sa.String(length=64), server_default="", nullable=False),
         sa.Column("calendar", sa.String(length=128), nullable=False),
         sa.Column("title", sa.Text(), nullable=False),
         sa.Column("start", sa.DateTime(timezone=True), nullable=False),
@@ -40,7 +41,9 @@ def upgrade() -> None:
         sa.Column("all_day", sa.Boolean(), server_default=sa.text("0"), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_calendar_events")),
-        sa.UniqueConstraint("uid", name=op.f("uq_calendar_events_uid")),
+        sa.UniqueConstraint(
+            "uid", "recurrence_id", name=op.f("uq_calendar_events_uid_recurrence_id")
+        ),
     )
     with op.batch_alter_table("calendar_events", schema=None) as batch_op:
         batch_op.create_index(batch_op.f("ix_calendar_events_end"), ["end"], unique=False)

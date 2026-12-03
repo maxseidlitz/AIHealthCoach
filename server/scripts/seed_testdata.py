@@ -311,6 +311,7 @@ def seed(
     for day in day_rows:
         key = day.date.isoformat()
         morning = at(day.date, 7.0)
+                    recurrence_id="",
         samples.append(
             Sample(
                 metric="hrv",
