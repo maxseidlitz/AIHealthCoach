@@ -37,6 +37,10 @@ curl -fsS http://127.0.0.1:8000/health    # {"status":"ok","db":"ok"}
 docker compose -f deploy/docker-compose.yml exec api python -m scripts.seed_testdata --days 60 --seed 7
 ```
 
+`--reset` löscht **alle** Zeilen der befüllten Tabellen (auch echte Importe) und ist deshalb nur
+mit `DEMO_MODE=true` erlaubt; ohne Demo-Modus bricht das Skript mit Exit-Code 1 ab. Ebenso sind
+`/docs`, `/redoc` und `/openapi.json` nur im Demo-Modus erreichbar.
+
 Der Container führt beim Start `alembic upgrade head` aus. Die SQLite-Datei liegt im Volume
 unter `/data/baseline.db`, ntfy ist unter `http://127.0.0.1:8080` erreichbar.
 

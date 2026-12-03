@@ -7,8 +7,14 @@ timestamps are stored as tz-aware UTC (ADR 0002). Every value, including
 bookkeeping timestamps, is derived from ``today`` and ``seed`` only, so two runs
 with the same parameters produce identical rows (apart from surrogate ids).
 
-The seed only writes into an empty database. ``reset=True`` wipes all seeded
-tables first (plus the derived ``daily_summary``), so use it only on test/demo DBs.
+The seed only writes into an empty database. ``reset=True`` deletes ALL rows of
+the seeded tables (plus the derived ``daily_summary``), including real imported
+data; it is therefore refused unless ``DEMO_MODE=true``.
+
+``today`` is the last seeded day and carries full daily values (morning HRV,
+steps/resting HR for the whole day, a sleep session ending that morning, an
+evening check-in). When seeding early in the day, some of these timestamps lie
+in the future; that is intended for demo data.
 
 Usage (from ``server/``)::
 
@@ -80,7 +86,7 @@ SEEDED_MODELS: tuple[type[Base], ...] = (
 
 
 class SeedError(RuntimeError):
-    """Raised when seeding would mix with existing data."""
+    """Raised when seeding would mix with existing data or reset is not allowed."""
 
 
 @dataclass(frozen=True)
@@ -258,11 +264,17 @@ def seed(
 ) -> dict[str, int]:
     """Fill ``session`` with test data and return the row count per table.
 
-    Raises ``SeedError`` if data exists and ``reset`` is false. Does not commit.
+    Raises ``SeedError`` if data exists and ``reset`` is false, or if ``reset`` is
+    requested while ``DEMO_MODE`` is off. Does not commit.
     """
     if days < 4:
         raise ValueError("days must be at least 4")
-    tz = ZoneInfo(get_settings().timezone)
+    settings = get_settings()
+    if reset and not settings.demo_mode:
+        raise SeedError(
+            "--reset deletes ALL rows of the seeded tables and is only allowed with DEMO_MODE=true"
+        )
+    tz = ZoneInfo(settings.timezone)
     if today is None:
         today = datetime.now(tz).date()
 
@@ -299,6 +311,7 @@ def seed(
             events.append(
                 CalendarEvent(
                     uid=f"seed-{d.isoformat()}-{idx}@baseline.local",
+                    recurrence_id="",
                     calendar=CALENDAR,
                     title=title,
                     start=at(d, start_h),
@@ -311,7 +324,6 @@ def seed(
     for day in day_rows:
         key = day.date.isoformat()
         morning = at(day.date, 7.0)
-                    recurrence_id="",
         samples.append(
             Sample(
                 metric="hrv",
@@ -479,7 +491,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Fill the Baseline DB with test data.")
     parser.add_argument("--days", type=int, default=60, help="history length in days")
     parser.add_argument("--seed", type=int, default=7, help="PRNG seed")
-    parser.add_argument("--reset", action="store_true", help="wipe seeded tables first")
+    parser.add_argument(
+        "--reset",
+        action="store_true",
+        help="delete ALL rows of these tables first (demo only, requires DEMO_MODE=true)",
+    )
     parser.add_argument("--today", type=_parse_date, default=None, help="YYYY-MM-DD")
     args = parser.parse_args(argv)
 

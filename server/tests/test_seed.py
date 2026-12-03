@@ -6,6 +6,8 @@ Expectations derived from the spec / prototype:
 - Following week (+1 .. +7): weekdays carry 5-7.2 h of calendar events.
 - Plan items + exactly one open health check.
 - Deterministic for equal ``seed`` and ``today``; no duplicates without ``reset``.
+- ``reset`` only with ``DEMO_MODE=true`` (it deletes all rows of the seeded tables).
+- Brief §14: calendar load drives next-day sleep and HRV.
 """
 
 from __future__ import annotations
@@ -17,11 +19,10 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
-from sqlalchemy import Engine, MetaData, Table, func, select
-from sqlalchemy import inspect as sa_inspect
+from sqlalchemy import Connection, Engine, MetaData, Table, func, select
 from sqlalchemy.orm import Session
 
-from tests.conftest import migrate, sqlite_url
+from tests.conftest import clear_settings_cache, migrate, sqlite_url
 
 BERLIN = ZoneInfo("Europe/Berlin")
 TODAY = date(2026, 12, 3)  # Thursday
@@ -37,12 +38,12 @@ SEEDED_TABLES = (
 )
 
 
-def _table(engine: Engine, name: str) -> Table:
-    return Table(name, MetaData(), autoload_with=engine)
+def _table(bind: Engine | Connection, name: str) -> Table:
+    return Table(name, MetaData(), autoload_with=bind)
 
 
 def _count(session: Session, name: str) -> int:
-    table = _table(session.get_bind(), name)  # type: ignore[arg-type]
+    table = _table(session.get_bind(), name)
     return int(session.execute(select(func.count()).select_from(table)).scalar_one())
 
 
@@ -51,7 +52,7 @@ def _snapshot(session: Session) -> dict[str, list[tuple[Any, ...]]]:
     out: dict[str, list[tuple[Any, ...]]] = {}
     bind = session.get_bind()
     for name in SEEDED_TABLES:
-        table = _table(bind, name)  # type: ignore[arg-type]
+        table = _table(bind, name)
         cols = [c for c in table.columns if c.name != "id"]
         rows = session.execute(select(*cols)).all()
         out[name] = sorted((tuple(r) for r in rows), key=repr)
@@ -91,6 +92,12 @@ def _hrv_by_local_day(session: Session) -> dict[date, list[tuple[datetime, float
     for vals in by_day.values():
         vals.sort()
     return by_day
+
+
+@pytest.fixture
+def demo_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DEMO_MODE", "true")
+    clear_settings_cache()
 
 
 @pytest.fixture
@@ -199,7 +206,7 @@ def test_all_datetimes_tz_aware_utc(seeded: tuple[Session, dict[str, int]]) -> N
     checked = 0
     for cls in classes:
         for obj in session.execute(select(cls)).scalars():
-            for attr in sa_inspect(cls).column_attrs:
+            for attr in cls.__mapper__.column_attrs:
                 key = attr.key
                 value = getattr(obj, key)
                 if isinstance(value, datetime):
@@ -251,20 +258,19 @@ def test_days_parameter_limits_history(session: Session) -> None:
 def test_second_seed_without_reset_refuses_and_does_not_duplicate(
     seeded: tuple[Session, dict[str, int]],
 ) -> None:
-    from scripts.seed_testdata import seed
+    from scripts.seed_testdata import SeedError, seed
 
     session, counts = seeded
     before = _snapshot(session)
-    try:
+    with pytest.raises(SeedError):
         seed(session, days=60, seed=7, today=TODAY, reset=False)
-        session.commit()
-    except Exception:  # refusing by raising is acceptable
-        session.rollback()
+    session.rollback()
     for name in SEEDED_TABLES:
         assert _count(session, name) == counts[name], name
     assert _snapshot(session) == before
 
 
+@pytest.mark.usefixtures("demo_mode")
 def test_reset_replaces_data(
     seeded: tuple[Session, dict[str, int]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -282,6 +288,7 @@ def test_reset_replaces_data(
         eng_ref.dispose()
 
 
+@pytest.mark.usefixtures("demo_mode")
 def test_reset_twice_is_stable(seeded: tuple[Session, dict[str, int]]) -> None:
     session, counts = seeded
     again = _seed(session, reset=True)
@@ -298,3 +305,92 @@ def test_main_cli_exit_code_zero(engine: Engine) -> None:
     with Session(engine) as s:
         assert _count(s, "samples") > 0
         assert len(_hrv_by_local_day(s)) == 10
+
+
+def test_reset_refused_without_demo_mode(seeded: tuple[Session, dict[str, int]]) -> None:
+    from scripts.seed_testdata import SeedError, seed
+
+    session, counts = seeded
+    before = _snapshot(session)
+    with pytest.raises(SeedError, match="DEMO_MODE"):
+        seed(session, days=60, seed=99, today=TODAY, reset=True)
+    session.rollback()
+    for name in SEEDED_TABLES:
+        assert _count(session, name) == counts[name], name
+    assert _snapshot(session) == before
+
+
+def test_main_cli_second_run_without_reset_fails(engine: Engine) -> None:
+    from scripts.seed_testdata import main
+
+    assert main(["--days", "10", "--seed", "3"]) == 0
+    with Session(engine) as s:
+        before = _snapshot(s)
+    assert main(["--days", "10", "--seed", "3"]) == 1
+    with Session(engine) as s:
+        assert _snapshot(s) == before
+
+
+def test_main_cli_reset_requires_demo_mode(engine: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
+    from scripts.seed_testdata import main
+
+    assert main(["--days", "10", "--seed", "3"]) == 0
+    with Session(engine) as s:
+        before = _snapshot(s)
+    assert main(["--days", "10", "--seed", "4", "--reset"]) == 1
+    with Session(engine) as s:
+        assert _snapshot(s) == before
+
+    monkeypatch.setenv("DEMO_MODE", "true")
+    clear_settings_cache()
+    assert main(["--days", "10", "--seed", "4", "--reset"]) == 0
+    with Session(engine) as s:
+        assert _snapshot(s) != before
+
+
+def _booked_hours_by_local_day(session: Session) -> dict[date, float]:
+    from app.db.models import CalendarEvent
+
+    hours: dict[date, float] = defaultdict(float)
+    for ev in session.execute(select(CalendarEvent)).scalars():
+        start, end = _as_utc(ev.start), _as_utc(ev.end)
+        hours[start.astimezone(BERLIN).date()] += (end - start).total_seconds() / 3600
+    return hours
+
+
+def _asleep_by_wake_day(session: Session) -> dict[date, float]:
+    """Minutes asleep of the sleep session that ends on the morning of each Berlin day."""
+    from app.db.models import SleepSession
+
+    out: dict[date, float] = {}
+    for sl in session.execute(select(SleepSession)).scalars():
+        out[_as_utc(sl.end).astimezone(BERLIN).date()] = float(sl.asleep_min)
+    return out
+
+
+@pytest.mark.parametrize("seed_value", [7, 11, 23])
+def test_calendar_load_lowers_next_day_sleep_and_hrv(session: Session, seed_value: int) -> None:
+    """Brief §14: "Termin-Last beeinflusst Schlaf und HRV am Folgetag".
+
+    Compare mornings after a day with > 5 h of booked events against mornings after
+    <= 5 h. The last four days (today-3 .. today) are excluded as "following day":
+    their HRV is hard-coded to 47/45/43/41 and today's sleep is fixed (prototype),
+    so they carry no information about the load effect and would bias the means.
+    """
+    _seed(session, seed=seed_value)
+    booked = _booked_hours_by_local_day(session)
+    hrv = {d: vals[0][1] for d, vals in _hrv_by_local_day(session).items()}
+    asleep = _asleep_by_wake_day(session)
+
+    first = TODAY - timedelta(days=59)
+    followers = [first + timedelta(days=k) for k in range(1, 60 - 4)]
+    heavy = [d for d in followers if booked[d - timedelta(days=1)] > 5.0]
+    light = [d for d in followers if booked[d - timedelta(days=1)] <= 5.0]
+    assert len(heavy) >= 3, "seed produced too few heavy days to compare"
+    assert len(light) >= 3
+
+    def mean(values: list[float]) -> float:
+        return sum(values) / len(values)
+
+    assert mean([hrv[d] for d in heavy]) < mean([hrv[d] for d in light])
+    assert mean([asleep[d] for d in heavy]) < mean([asleep[d] for d in light])
