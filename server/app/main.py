@@ -1,6 +1,8 @@
 """FastAPI application and route registration."""
 
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import Depends, FastAPI
@@ -8,18 +10,35 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+from starlette.routing import Mount, Route
 
 from app.config import get_settings
 from app.db.session import get_session
 from app.ingest import routes_checkin, routes_hae
+from app.mcp_server import create_mcp_app
 
 logging.basicConfig(level=get_settings().log_level.upper())
+# MCP/SSE/HTTP client libraries log request details at DEBUG (tool arguments, results); keep
+# them at WARNING whatever LOG_LEVEL is, so health values and memory content never reach logs.
+for _noisy in ("mcp", "sse_starlette", "httpx", "httpx2", "httpcore"):
+    logging.getLogger(_noisy).setLevel(logging.WARNING)
 logger = logging.getLogger(__name__)
 
 # Interactive docs and the OpenAPI schema reveal the API surface; only expose them in demo mode.
 _docs_enabled = get_settings().demo_mode
 
+mcp_app = create_mcp_app()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    # The MCP session manager must run for as long as the API serves (mcp_server.McpApp.run).
+    async with mcp_app.run():
+        yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="Baseline",
     version="0.1.0",
     docs_url="/docs" if _docs_enabled else None,
@@ -29,6 +48,11 @@ app = FastAPI(
 
 app.include_router(routes_hae.router)
 app.include_router(routes_checkin.router)
+
+# MCP at /mcp (exact path and every sub-path), authenticated inside ``mcp_app`` (Bearer MCP_TOKEN).
+# A Mount alone would redirect "/mcp" to "/mcp/" (307), which breaks POST clients.
+app.router.routes.append(Route("/mcp", endpoint=mcp_app, methods=None))
+app.router.routes.append(Mount("/mcp", app=mcp_app))
 
 
 @app.get("/health")
