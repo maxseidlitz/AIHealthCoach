@@ -153,7 +153,7 @@ Fälligkeit höchstens 30 Tage voraus; `save_plan` nur für Daten von gestern bi
 Events (`text`, `tool`, `done`, `error`). Der Server führt die Tool-Schleife (höchstens 8 Runden)
 selbst aus. `GET /api/chat?limit=` liefert den Verlauf, `DELETE /api/chat` löscht ihn.
 Authentifizierung: `Authorization: Bearer <API_TOKEN>` (mindestens 32 Zeichen, sonst 503; Session-Login
-folgt in M5). Ohne `ANTHROPIC_API_KEY` antwortet der Chat mit 503, bei bereits laufendem Chat mit 409.
+der PWA siehe [Web/PWA](#webpwa)). Ohne `ANTHROPIC_API_KEY` antwortet der Chat mit 503, bei bereits laufendem Chat mit 409.
 Das Tageslimit an Anthropic-Aufrufen steht im Setting `llm_daily_limit` (Default 60); danach
 antwortet der Coach freundlich ohne API-Aufruf (der Zähler setzt einen einzelnen Worker-Prozess
 voraus, ebenso die Chat-Sperre). Prompts und Antworten werden nicht geloggt.
@@ -165,6 +165,27 @@ für MCP; der Coach darf immer schreiben (`save_plan`, `request_health_check`, `
 mit `DELETE /api/chat` geleert. Den Bestätigungsdialog vor dem Löschen liefert die UI in M5. Das
 Coach-Gedächtnis geht höchstens mit 4000 Zeichen in den Prompt (nach Schlüssel sortiert, Rest
 weggelassen).
+
+## Web/PWA
+
+Die App ist eine PWA (Vite + React, `web/`), die der API-Container unter `/` ausliefert
+(Plan: [docs/loop/m5-plan.md](docs/loop/m5-plan.md)). Das Docker-Image baut sie mehrstufig mit
+(Node 22, `npm ci --ignore-scripts && npm run build`) und legt sie nach `/app/web`
+(`WEB_DIST_DIR`). Der Build-Kontext ist deshalb das Repo-Root (`server/Dockerfile`).
+
+Entwicklung (API läuft auf `127.0.0.1:8000`, Vite proxyt `/api` dorthin):
+
+```bash
+cd web && npm ci && npm run dev
+```
+
+Login einrichten (`APP_PASSWORD_HASH`, `SESSION_SECRET`): [docs/setup-login.md](docs/setup-login.md).
+Der Hash enthält `$`; zum Quoting in `deploy/.env` siehe die Hinweise in `deploy/.env.example`.
+
+Installation auf dem iPhone: die App über die Tailscale-HTTPS-Adresse
+(`https://<host>.<tailnet>.ts.net`, siehe [Zugriff über Tailscale](#zugriff-über-tailscale)) in
+Safari öffnen, Teilen-Menü → „Zum Home-Bildschirm“. Service Worker und Web Push funktionieren
+nur über HTTPS und auf iOS nur für die so installierte App.
 
 ## Docker
 
