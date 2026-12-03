@@ -45,6 +45,13 @@ class Settings(BaseSettings):
     ntfy_token: SecretStr | None = None
 
 
+def parse_csv(value: str | None) -> list[str]:
+    """Split a comma-separated setting into trimmed, non-empty entries (order kept)."""
+    if not value:
+        return []
+    return [part.strip() for part in value.split(",") if part.strip()]
+
+
 @lru_cache
 def get_settings() -> Settings:
     return Settings()

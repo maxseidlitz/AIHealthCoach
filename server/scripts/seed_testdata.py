@@ -16,6 +16,9 @@ steps/resting HR for the whole day, a sleep session ending that morning, an
 evening check-in). When seeding early in the day, some of these timestamps lie
 in the future; that is intended for demo data.
 
+Finally ``daily_summary`` is rebuilt via ``recompute_all`` with ``now`` = today
+06:00 local, so the derived rows are deterministic as well.
+
 Usage (from ``server/``)::
 
     python -m scripts.seed_testdata --days 60 --seed 7 [--reset] [--today YYYY-MM-DD]
@@ -35,6 +38,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from app.analytics.summary import recompute_all
 from app.config import get_settings
 from app.db.base import Base
 from app.db.models import (
@@ -475,6 +479,8 @@ def seed(
         "checkins": len(checkins),
         "plan_items": len(plan_items),
         "health_checks": len(checks),
+        # Derived; ``now`` = today 06:00 local keeps the seed deterministic.
+        "daily_summary": recompute_all(session, now=stamp),
     }
     logger.info("seeded rows: %s", counts)
     return counts
