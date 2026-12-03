@@ -1,0 +1,20 @@
+{
+  "data": {
+    "metrics": [
+      {
+        "name": "resting_heart_rate",
+        "units": "mmHg",
+        "data": [
+          { "date": "2025-01-14 00:00:00 +0100", "qty": 54, "source": "Apple Watch" }
+        ]
+      },
+      {
+        "name": "step_count",
+        "units": "count",
+        "data": [
+          { "date": "2025-01-14 09:00:00 +0100", "qty": 412, "source": "Apple Watch" }
+        ]
+      }
+    ]
+  }
+}
