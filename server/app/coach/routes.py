@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import json
 import logging
+import queue
 import threading
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
@@ -15,7 +16,6 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
-from starlette.background import BackgroundTask
 
 from app.api.auth import require_api_auth
 from app.coach.client import get_llm_client
@@ -43,27 +43,55 @@ class ChatMessageOut(BaseModel):
     created_at: datetime
 
 
-class _LockRelease:
-    """Idempotent release of the chat lock (generator end and response teardown)."""
-
-    def __init__(self) -> None:
-        self._done = False
-        self._guard = threading.Lock()
-
-    def __call__(self) -> None:
-        with self._guard:
-            if self._done:
-                return
-            self._done = True
-        _chat_lock.release()
+_DONE = object()
 
 
-def _sse(events: Iterator[dict[str, Any]], release: _LockRelease) -> Iterator[str]:
+def _start_worker(events: Iterator[dict[str, Any]]) -> tuple[queue.Queue[object], threading.Event]:
+    """Drive ``events`` in a dedicated thread; the chat lock is released only when it ends.
+
+    A client disconnect sets ``cancel``: the worker then closes the event generator (which
+    closes the DB session) after the current step, so a chat never outlives its lock and two
+    chats never run in parallel. Single-worker deployment assumed (module-level lock).
+    """
+    out: queue.Queue[object] = queue.Queue()
+    cancel = threading.Event()
+
+    def work() -> None:
+        try:
+            for event in events:
+                out.put(f"data: {json.dumps(event, ensure_ascii=False)}\n\n")
+                if cancel.is_set():
+                    break
+        except Exception as exc:
+            logger.error("coach: stream worker failed (%s)", type(exc).__name__)
+        finally:
+            try:
+                close = getattr(events, "close", None)
+                if close is not None:
+                    close()
+            except Exception as exc:
+                logger.error("coach: stream close failed (%s)", type(exc).__name__)
+            finally:
+                _chat_lock.release()
+                out.put(_DONE)
+
     try:
-        for event in events:
-            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+        threading.Thread(target=work, name="coach-chat", daemon=True).start()
+    except BaseException:
+        _chat_lock.release()
+        raise
+    return out, cancel
+
+
+def _sse(out: queue.Queue[object], cancel: threading.Event) -> Generator[str]:
+    try:
+        while True:
+            item = out.get()
+            if item is _DONE:
+                return
+            yield str(item)
     finally:
-        release()
+        cancel.set()  # client gone (or finished): let the worker stop after its current step
 
 
 @router.post("/chat")
@@ -81,20 +109,19 @@ async def post_chat(
         ) from None
     if not _chat_lock.acquire(blocking=False):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="chat already running")
-    release = _LockRelease()
     try:
         events = run_chat(
             SessionLocal, client, body.message, datetime.now(UTC), get_settings().coach_model
         )
-        return StreamingResponse(
-            _sse(events, release),
-            media_type="text/event-stream",
-            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-            background=BackgroundTask(release),
-        )
     except BaseException:
-        release()
+        _chat_lock.release()
         raise
+    out, cancel = _start_worker(events)  # releases the lock itself on every path
+    return StreamingResponse(
+        _sse(out, cancel),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.get("/chat")
@@ -111,6 +138,8 @@ def get_chat(
 
 @router.delete("/chat", status_code=status.HTTP_204_NO_CONTENT)
 def delete_chat(session: Annotated[Session, Depends(get_session)]) -> Response:
+    if _chat_lock.locked():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="chat already running")
     session.execute(delete(ChatMessage))
     session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

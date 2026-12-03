@@ -35,6 +35,7 @@ MAX_TOKENS = 1024
 LLM_USAGE_KEY = "llm_usage"
 DEFAULT_DAILY_LIMIT = 60
 LIMIT_MESSAGE = "Für heute ist das Limit an Coach-Anfragen erreicht. Morgen geht es weiter."
+ROUND_SEPARATOR = "\n\n"
 TOOL_FAILURE_MESSAGE = "Das Tool ist unerwartet fehlgeschlagen."
 
 SessionFactory = Callable[[], Session]
@@ -63,7 +64,11 @@ def _history(session: Session) -> list[dict[str, Any]]:
 
 
 def _reserve_call(session: Session, now: datetime) -> bool:
-    """Count one Anthropic call for today (local date); False if the daily limit is reached."""
+    """Count one Anthropic call for today (local date); False if the daily limit is reached.
+
+    The read-modify-write counter is race-free only with a single worker process (the chat
+    lock in routes.py is process-local, too).
+    """
     today = now.astimezone(tz()).date().isoformat()
     limit = get_setting(session, "llm_daily_limit")
     if isinstance(limit, bool) or not isinstance(limit, int):
@@ -138,10 +143,11 @@ def _run(
     tools = _tool_definitions()
     messages = _history(session)
     executed: list[dict[str, Any]] = []
+    has_text = False
 
     for round_no in range(MAX_TOOL_ROUNDS + 1):
         if not _reserve_call(session, now):
-            _store(session, "assistant", LIMIT_MESSAGE, now)
+            _store(session, "assistant", LIMIT_MESSAGE, now, executed)
             yield {"type": "text", "delta": LIMIT_MESSAGE}
             yield {"type": "done"}
             return
@@ -157,16 +163,21 @@ def _run(
         text_parts: list[str] = []
         with client.messages.stream(**kwargs) as stream:
             for delta in stream.text_stream:
+                if has_text and not text_parts:
+                    yield {"type": "text", "delta": ROUND_SEPARATOR}  # break between rounds
                 text_parts.append(delta)
                 yield {"type": "text", "delta": delta}
             final = stream.get_final_message()
 
         tool_uses = [b for b in final.content if b.type == "tool_use"]
         if final.stop_reason != "tool_use" or not tool_uses or round_no >= MAX_TOOL_ROUNDS:
-            _store(session, "assistant", "".join(text_parts), now, executed)
+            final_text = "".join(text_parts)
+            if final_text.strip():
+                _store(session, "assistant", final_text, now, executed)
             yield {"type": "done"}
             return
 
+        has_text = has_text or bool("".join(text_parts).strip())
         messages.append({"role": "assistant", "content": _assistant_blocks(final)})
         results: list[dict[str, Any]] = []
         for use in tool_uses:
