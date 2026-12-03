@@ -14,8 +14,14 @@ The registry already owns schemas and validation, and the tool list must change 
   ``session_manager.run()``; ``StreamableHTTPSessionManager.run()`` may be called only once
   per instance, so every start builds a fresh server (``McpApp.run``).
 * ``stateless_http=True`` + ``json_response=True``: no session state, plain JSON replies.
-* ``host=...`` would enable DNS-rebinding protection for localhost only; the server is reached
-  via the Tailscale host name and protected by the bearer token, so it is switched off explicitly.
+* DNS-rebinding protection (``TransportSecuritySettings``: ``enable_dns_rebinding_protection``,
+  ``allowed_hosts``, ``allowed_origins``, checked against the Host/Origin headers) is OFF by
+  default: a rebinding attack makes a victim's browser talk to the server under an attacker
+  host name, but the browser cannot know the bearer token, and every request without it is
+  answered 401 before the SDK sees it, so the default is safe. Setting ``MCP_ALLOWED_HOSTS``
+  (comma-separated Host values, ``host`` or ``host:*``) adds the SDK check as defence in depth:
+  only these Host headers are served; requests with an ``Origin`` header (browsers) are refused
+  because ``allowed_origins`` stays empty (MCP clients such as Claude Desktop send none).
 * ``stdio_server()`` + ``Server.run(...)`` for stdio.
 Source: https://py.sdk.modelcontextprotocol.io/ and the installed package
 (``mcp/server/lowlevel/server.py``, ``mcp/server/streamable_http_manager.py``).
@@ -54,15 +60,16 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.config import get_settings
+from app.config import get_settings, parse_csv
 from app.db import session as db_session
 from app.tools.registry import REGISTRY, ToolError, call_tool, list_tools
-from app.tools.settings import get_setting
+from app.tools.settings import flag_enabled
 
 logger = logging.getLogger(__name__)
 
 SERVER_NAME = "baseline"
-MAX_BODY_BYTES = 1_000_000
+MAX_BODY_BYTES = 256 * 1024  # tool arguments are tiny; plan items cap at ~60 entries
+MIN_TOKEN_LENGTH = 32  # shorter MCP_TOKEN values count as unset
 SessionFactory = Callable[[], Session]
 
 
@@ -72,7 +79,8 @@ def _default_session_factory() -> Session:
 
 
 def _write_tools_enabled(session: Session) -> bool:
-    return get_setting(session, "mcp_write_tools", None) is not False
+    # Fail closed: anything but a stored True (or the True default) disables write tools.
+    return flag_enabled(session, "mcp_write_tools")
 
 
 def _error_result(text: str) -> CallToolResult:
@@ -129,7 +137,8 @@ def build_server(session_factory: SessionFactory | None = None) -> Server[Any]:
 class McpAuthMiddleware:
     """Bearer ``MCP_TOKEN`` check before anything else touches the request.
 
-    503 if the token is unset/empty, 401 (+ ``WWW-Authenticate``) if missing or wrong.
+    503 if the token is unset or shorter than ``MIN_TOKEN_LENGTH``, 401 (+ ``WWW-Authenticate``)
+    if missing or wrong.
     Applies to every path below the mount; the token is read per request.
     """
 
@@ -143,7 +152,7 @@ class McpAuthMiddleware:
             return
         secret = self._token_provider()
         token = secret.get_secret_value() if secret is not None else ""
-        if not token:
+        if len(token) < MIN_TOKEN_LENGTH:
             response: Response = JSONResponse({"detail": "MCP is not configured"}, status_code=503)
             await response(scope, receive, send)
             return
@@ -151,6 +160,13 @@ class McpAuthMiddleware:
         scheme, _, supplied = header.partition(" ")
         supplied = supplied.strip()
         if scheme.lower() != "bearer" or not hmac.compare_digest(supplied.encode(), token.encode()):
+            # Metadata only: never log headers or the supplied token.
+            client = scope.get("client")
+            logger.warning(
+                "MCP auth failed: client=%s path=%s",
+                client[0] if client else "unknown",
+                str(scope.get("path", ""))[:200],
+            )
             response = JSONResponse(
                 {"detail": "Unauthorized"},
                 status_code=401,
@@ -171,12 +187,18 @@ class _McpTransport:
     @contextlib.asynccontextmanager
     async def run(self) -> AsyncIterator[None]:
         server = build_server(self._factory)
+        hosts = parse_csv(get_settings().mcp_allowed_hosts)
+        security = (
+            TransportSecuritySettings(enable_dns_rebinding_protection=True, allowed_hosts=hosts)
+            if hosts
+            else TransportSecuritySettings(enable_dns_rebinding_protection=False)
+        )
         starlette_app = server.streamable_http_app(
             streamable_http_path="/",
             stateless_http=True,
             json_response=True,
             max_request_body_size=MAX_BODY_BYTES,
-            transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+            transport_security=security,
         )
         async with server.session_manager.run():
             self._inner = starlette_app

@@ -18,6 +18,10 @@ from app.ingest import routes_checkin, routes_hae
 from app.mcp_server import create_mcp_app
 
 logging.basicConfig(level=get_settings().log_level.upper())
+# MCP/SSE/HTTP client libraries log request details at DEBUG (tool arguments, results); keep
+# them at WARNING whatever LOG_LEVEL is, so health values and memory content never reach logs.
+for _noisy in ("mcp", "sse_starlette", "httpx", "httpx2", "httpcore"):
+    logging.getLogger(_noisy).setLevel(logging.WARNING)
 logger = logging.getLogger(__name__)
 
 # Interactive docs and the OpenAPI schema reveal the API surface; only expose them in demo mode.
