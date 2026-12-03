@@ -123,9 +123,14 @@ def test_sample_metrics(seeded: tuple[Session, dict[str, int]]) -> None:
     assert {"hrv", "resting_hr", "steps"} <= metrics
 
 
-def test_daily_summary_not_written_in_m0(seeded: tuple[Session, dict[str, int]]) -> None:
+def test_seed_fills_daily_summary(seeded: tuple[Session, dict[str, int]]) -> None:
+    """Plan M1: the seed calls ``recompute_all`` at the end -> one row per seeded day."""
+    from app.db.models import DailySummary
+
     session, _ = seeded
-    assert _count(session, "daily_summary") == 0
+    assert _count(session, "daily_summary") == 60
+    dates = sorted(session.execute(select(DailySummary.date)).scalars())
+    assert dates == [TODAY - timedelta(days=k) for k in range(59, -1, -1)]
 
 
 def test_hrv_covers_every_day_of_range(seeded: tuple[Session, dict[str, int]]) -> None:

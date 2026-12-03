@@ -3,7 +3,7 @@
 | Meilenstein | Status | Branch | PR | Gate-Runden |
 |---|---|---|---|---|
 | M0 Repo, Compose, Config, DB, Seed, CI | review_ready | claude/m0-foundation | #1 | 2 |
-| M1 Analytik + Regeln | in_progress | claude/m1-analytics | – | 0 |
+| M1 Analytik + Regeln | in_progress | claude/m1-analytics | – | 1 |
 | M2 Ingest HAE + Check-ins + CalDAV | offen | – | – | 0 |
 | M3 Tool-Registry + MCP | offen | – | – | 0 |
 | M4 Coach-API | offen | – | – | 0 |
@@ -13,7 +13,7 @@
 | M8 Härtung | offen | – | – | 0 |
 
 ## Aktuelle Phase
-M0: PR #1 offen (wartet auf Merge). M1: Bauen (P1 + Tests).
+M0: PR #1 offen (wartet auf Merge). M1: Review Runde 1.
 
 ## Getroffene Entscheidungen (nicht neu verhandeln)
 - 2026-12-03: Spezifikation = docs/AGENT_BRIEF.md; Defaults aus §18 gelten.

@@ -102,3 +102,10 @@ def recompute_all(session: Session, now: datetime) -> int
 def evaluate_rules(session: Session, now: datetime) -> list[Insight]   # nur neu angelegte; liest daily_summary + events + checkins + health_checks
 ```
 Settings-Erweiterung: keine neue (nutzt `timezone`, `work_calendars` (kommagetrennter String → Liste per Helper `parse_csv`)).
+
+## Präzisierungen während der Umsetzung
+- Rundung von `readiness`: half-up wie `Math.round` im Prototyp (nicht Banker's Rounding).
+- Termin-Effekt-Fenster: Folgetag D+1 in [T−89, T].
+- Vorschau-Last: Kalendertage T+1…T+5 (Wortlaut Brief §8), nicht „nächste 5 Tage mit Terminen“ wie im Prototyp. Ein Event über Mitternacht zählt einmal.
+- `recompute_all` schreibt jeden Tag vom frühesten Datenpunkt bis T, auch Tage ohne Daten (Werte None, `cal_h` 0). Keine Zeilen für zukünftige Tage.
+- HRV-Fallback: erster Wert mit `start ≥ Ende` der letzten Schlafsession des Tages.
