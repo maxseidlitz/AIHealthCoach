@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     ingest_token: SecretStr | None = None
     # Bearer token for /mcp; shorter than 32 characters counts as unset (-> 503).
     mcp_token: SecretStr | None = None
+    # Bearer token for /api/* (M4; M5 adds the session login); shorter than 32 chars -> 503.
+    api_token: SecretStr | None = None
     # Optional comma-separated Host header values ("host" or "host:*"); when set, the MCP SDK's
     # DNS-rebinding host check is enabled for exactly these hosts (see app.mcp_server).
     mcp_allowed_hosts: str = ""
