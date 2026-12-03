@@ -2,7 +2,7 @@
 
 | Meilenstein | Status | Branch | PR | Gate-Runden |
 |---|---|---|---|---|
-| M0 Repo, Compose, Config, DB, Seed, CI | in_progress | claude/m0-foundation | – | 0 |
+| M0 Repo, Compose, Config, DB, Seed, CI | in_progress | claude/m0-foundation | – | 2 |
 | M1 Analytik + Regeln | offen | – | – | 0 |
 | M2 Ingest HAE + Check-ins + CalDAV | offen | – | – | 0 |
 | M3 Tool-Registry + MCP | offen | – | – | 0 |
@@ -13,7 +13,7 @@
 | M8 Härtung | offen | – | – | 0 |
 
 ## Aktuelle Phase
-M0: Fix-Runde 1 nach Review (Gate-Runde 2).
+M0: Re-Review nach Fix-Runde 1.
 
 ## Getroffene Entscheidungen (nicht neu verhandeln)
 - 2026-12-03: Spezifikation = docs/AGENT_BRIEF.md; Defaults aus §18 gelten.
@@ -25,3 +25,4 @@ M0: Fix-Runde 1 nach Review (Gate-Runde 2).
 
 ## Versuche (Fix-Schleife)
 <!-- Format: YYYY-MM-DD Mn | Fehlerbild | Versuch | Ergebnis -->
+2026-12-03 M0 | Review Runde 1: Seed-Reset löscht Echtdaten (MAJOR), §14-Termin-Effekt ungetestet (MAJOR), 12 MINOR | Fix-Runde 1 | Gate grün, 79 Tests

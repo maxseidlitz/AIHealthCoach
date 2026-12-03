@@ -22,7 +22,7 @@ eindeutig. `uid` allein als Unique-Key würde jede Serie auf eine Zeile kollabie
   Leerstring statt `NULL`, weil SQL `NULL`s in Unique-Constraints als verschieden gelten und
   Doppel-Einträge sonst nicht verhindert würden.
 - Unique-Constraint `(uid, recurrence_id)`; Upserts in M3 nutzen `ON CONFLICT (uid, recurrence_id)`.
-- Vorläufig: Max bestätigt die Variante noch (Stoppregel S2, Datenmodell).
+- Von Max am 2026-12-03 bestätigt (Stoppregel S2, Datenmodell).
 
 ## Konsequenzen
 Upserts nutzen `ON CONFLICT (source, source_id)`. Tagesaggregation (M1) muss Tagesgrenzen in Europe/Berlin berechnen, inklusive Sommerzeitwechsel.

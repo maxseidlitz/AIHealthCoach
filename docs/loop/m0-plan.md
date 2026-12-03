@@ -24,7 +24,7 @@ Brief §15: *Repo, Docker-Compose, Config, DB + Alembic, Seed-Skript, CI-Skripte
 - `app.db.base.Base` (DeclarativeBase), `app.db.models` mit allen Tabellen aus §6
   (Klassennamen: RawPayload, Sample, SleepSession, Workout, CalendarEvent, Checkin, DailySummary,
   HealthCheck, PlanItem, ChatMessage, CoachMemory, Insight, AgentLog, Setting, PushSubscription).
-  Zeiten: `DateTime(timezone=True)`, immer UTC. Unique `(source, source_id)` bei samples, sleep_sessions, workouts; `calendar_events.uid` unique; `insights.dedupe_key` unique.
+  Zeiten: `DateTime(timezone=True)`, immer UTC. Unique `(source, source_id)` bei samples, sleep_sessions, workouts; `calendar_events` unique `(uid, recurrence_id)` (Entscheidung Max, ADR 0002); `insights.dedupe_key` unique.
 - `app.db.session.make_engine(url)` (SQLite: `PRAGMA journal_mode=WAL`, `foreign_keys=ON`), `get_session()` FastAPI-Dependency, `SessionLocal`.
 - Alembic unter `server/alembic/`, Migration `0001_initial`. Container führt beim Start `alembic upgrade head` aus.
 - `app.main.app` (FastAPI), `GET /health` → `200 {"status": "ok", "db": "ok"}` (DB-Ping via `SELECT 1`), bei DB-Fehler `503 {"status":"degraded","db":"error"}`. Keine Auth.
