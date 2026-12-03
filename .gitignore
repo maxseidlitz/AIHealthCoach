@@ -19,3 +19,11 @@ web/dist/
 .DS_Store
 xcuserdata/
 DerivedData/
+# SQLite side files and backups
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite-wal
+*.sqlite-shm
+*.bak
+*.db.gz

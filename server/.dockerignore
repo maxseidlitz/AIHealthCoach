@@ -16,3 +16,11 @@ data
 *.env
 Dockerfile
 .dockerignore
+# SQLite side files and backups
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite-wal
+*.sqlite-shm
+*.bak
+*.db.gz
