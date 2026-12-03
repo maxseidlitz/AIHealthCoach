@@ -216,3 +216,40 @@ def test_endpoint_422_on_invalid_input(
 
     assert r.status_code == 422
     assert _count(session) == 0
+
+
+# --- auth before body parsing / size limit ----------------------------------------------
+
+
+@pytest.mark.parametrize("configured", [True, False])
+def test_invalid_json_without_token_is_never_422(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, configured: bool
+) -> None:
+    if configured:
+        monkeypatch.setenv("INGEST_TOKEN", TEST_TOKEN)
+        get_settings.cache_clear()
+
+    r = client.post(URL, content=b"{not json", headers={"Content-Type": "application/json"})
+
+    assert r.status_code == (401 if configured else 503)
+
+
+def test_oversized_body_without_token_is_401_not_413(client: TestClient, token: str) -> None:
+    r = client.post(URL, content=b"x" * 5000, headers={"Content-Type": "application/json"})
+
+    assert r.status_code == 401
+
+
+def test_oversized_body_with_token_is_413(client: TestClient, session: Session, token: str) -> None:
+    body = b'{"stress": 3, "energy": 3, "note": "' + b"a" * 5000 + b'"}'
+
+    r = client.post(URL, content=body, headers={**AUTH, "Content-Type": "application/json"})
+
+    assert r.status_code == 413
+    assert _count(session) == 0
+
+
+def test_invalid_json_with_token_is_422(client: TestClient, token: str) -> None:
+    r = client.post(URL, content=b"{not json", headers={**AUTH, "Content-Type": "application/json"})
+
+    assert r.status_code == 422
