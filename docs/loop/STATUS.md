@@ -13,11 +13,12 @@
 | M8 Härtung | offen | – | – | 0 |
 
 ## Aktuelle Phase
-M0: Bauen (P1 + Tests).
+M0: Fix-Runde 1 nach Review (Gate-Runde 2).
 
 ## Getroffene Entscheidungen (nicht neu verhandeln)
 - 2026-12-03: Spezifikation = docs/AGENT_BRIEF.md; Defaults aus §18 gelten.
 - 2026-12-03: Loop freigegeben (Max). Meilensteine als gestapelte Branches claude/mN-<slug>, PR je Meilenstein.
+- 2026-12-03: Datenmodell (Max): Import-Zeilen eindeutig über (source, source_id); calendar_events eindeutig über (uid, recurrence_id). ADR 0002.
 
 ## Offene Fragen an Max
 - (keine)
