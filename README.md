@@ -69,6 +69,53 @@ nur Anzahlen.
 
 Check-ins per iOS-Kurzbefehl: [docs/setup-checkin-shortcut.md](docs/setup-checkin-shortcut.md).
 
+## MCP (Claude Desktop / Claude Code)
+
+Der Server stellt die 10 Coach-Tools (Registry `app/tools/`) per MCP bereit: Streamable HTTP unter
+`/mcp` (Bearer-Token) oder lokal per stdio. Token erzeugen (`openssl rand -hex 32`) und in
+`deploy/.env` als `MCP_TOKEN=...` eintragen (Vorlage: `deploy/.env.example`, nie committen).
+Ohne gesetztes `MCP_TOKEN` antwortet `/mcp` mit 503, mit falschem Token mit 401.
+
+**Claude Code** ([Doku](https://code.claude.com/docs/en/mcp)):
+
+```bash
+claude mcp add --transport http baseline https://<tailscale-host>/mcp \
+  --header "Authorization: Bearer <MCP_TOKEN>"
+```
+
+**Claude Desktop**, Variante A: Remote-Server per [`mcp-remote`](https://github.com/geelen/mcp-remote)
+in `claude_desktop_config.json` ([Doku](https://modelcontextprotocol.io/docs/develop/connect-local-servers)):
+
+```json
+{
+  "mcpServers": {
+    "baseline": {
+      "command": "npx",
+      "args": ["mcp-remote", "https://<tailscale-host>/mcp", "--header", "Authorization:${AUTH_HEADER}"],
+      "env": { "AUTH_HEADER": "Bearer <MCP_TOKEN>" }
+    }
+  }
+}
+```
+
+Variante B: lokal per stdio (Entwicklung, gleiche DB über `DATABASE_URL`; kein Token nötig):
+
+```json
+{
+  "mcpServers": {
+    "baseline": {
+      "command": "uv",
+      "args": ["run", "--directory", "/pfad/zu/AIHealthCoach/server", "python", "-m", "app.mcp_server", "--stdio"]
+    }
+  }
+}
+```
+
+Die schreibenden Tools (`save_plan`, `request_health_check`, `remember`) sind standardmäßig aktiv.
+Mit dem Setting `mcp_write_tools=false` (Tabelle `settings`, Wert JSON `false`) werden sie weder
+gelistet noch ausgeführt; das Setting wird bei jeder Anfrage neu gelesen. `get_days`, `get_trend`
+und `get_checkins` lassen sich mit `share_daily_data=false` sperren.
+
 ## Docker
 
 Der Stack (`api` + `ntfy`) läuft als linux/amd64-Image und bindet Ports nur an `127.0.0.1`.
