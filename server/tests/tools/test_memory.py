@@ -59,3 +59,15 @@ def test_remembered_goal_shows_in_overview(session: Session, call: ToolCaller) -
     """Plan: get_overview's goal comes from coach_memory['goal']."""
     call("remember", {"key": "goal", "value": "10 km unter 50 Minuten"})
     assert call("get_overview")["goal"] == "10 km unter 50 Minuten"
+
+
+def test_at_most_100_keys_but_updates_still_work(session: Session, call: ToolCaller) -> None:
+    for i in range(100):
+        call("remember", {"key": f"k{i}", "value": "v"})
+    with pytest.raises(ToolError):
+        call("remember", {"key": "one_too_many", "value": "v"})
+    assert len(memory(session)) == 100
+    assert "one_too_many" not in memory(session)
+    call("remember", {"key": "k5", "value": "neu"})  # update of an existing key
+    assert memory(session)["k5"] == "neu"
+    assert len(memory(session)) == 100

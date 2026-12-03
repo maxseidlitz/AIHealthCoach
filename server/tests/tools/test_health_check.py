@@ -6,7 +6,7 @@ the past (exactly 1 h is allowed); a ``health_checks`` row is created; no networ
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -51,10 +51,10 @@ def test_due_at_is_stored_as_utc_instant(session: Session, call: ToolCaller) -> 
 
 
 def test_due_at_with_dst_offset(session: Session, call: ToolCaller) -> None:
-    """Summer time (+02:00): 2027-06-01 08:00+02:00 is 06:00 UTC."""
-    call("request_health_check", args(due_at="2027-06-01T08:00:00+02:00"))
+    """Offset +02:00: 08:00+02:00 is 06:00 UTC (due_at must be within 30 days of NOW)."""
+    call("request_health_check", args(due_at="2026-12-04T08:00:00+02:00"))
     (row,) = checks(session)
-    assert (row.due_at.day, row.due_at.hour) == (1, 6)
+    assert (row.due_at.day, row.due_at.hour) == (4, 6)
 
 
 def test_requested_at_is_now(session: Session, call: ToolCaller) -> None:
@@ -111,3 +111,48 @@ def test_adds_to_existing_seed_check(seeded: Session, call: ToolCaller) -> None:
 def test_result_is_compact(session: Session, call: ToolCaller) -> None:
     out = call("request_health_check", args())
     assert len(str(out)) < 500
+
+
+# ---------------------------------------------------------------- limits (fix round 1)
+
+
+def test_due_at_more_than_30_days_ahead_rejected(session: Session, call: ToolCaller) -> None:
+    ok = (NOW + timedelta(days=30)).isoformat()
+    call("request_health_check", args(due_at=ok))
+    too_far = (NOW + timedelta(days=30, minutes=1)).isoformat()
+    with pytest.raises(ToolError):
+        call("request_health_check", args(kind="checkin", due_at=too_far))
+    assert len(checks(session)) == 1
+
+
+def test_duplicate_open_check_rejected(session: Session, call: ToolCaller) -> None:
+    call("request_health_check", args(due_at="2026-12-04T07:30:00+01:00"))
+    with pytest.raises(ToolError):  # same instant, written with another offset
+        call("request_health_check", args(due_at="2026-12-04T06:30:00+00:00"))
+    assert len(checks(session)) == 1
+    # other kind or other due_at is fine
+    call("request_health_check", args(kind="checkin", due_at="2026-12-04T07:30:00+01:00"))
+    call("request_health_check", args(due_at="2026-12-04T08:30:00+01:00"))
+    assert len(checks(session)) == 3
+
+
+def test_duplicate_allowed_once_previous_is_done(session: Session, call: ToolCaller) -> None:
+    call("request_health_check", args())
+    (row,) = checks(session)
+    row.status = "done"
+    session.flush()
+    call("request_health_check", args())
+    assert len(checks(session)) == 2
+
+
+def test_at_most_20_open_checks(session: Session, call: ToolCaller) -> None:
+    base = datetime(2026, 12, 4, 6, 0, tzinfo=UTC)
+    for i in range(20):
+        call("request_health_check", args(due_at=(base + timedelta(minutes=i)).isoformat()))
+    with pytest.raises(ToolError):
+        call("request_health_check", args(due_at=(base + timedelta(hours=5)).isoformat()))
+    assert len(checks(session)) == 20
+    checks(session)[0].status = "expired"  # closed checks do not count
+    session.flush()
+    call("request_health_check", args(due_at=(base + timedelta(hours=5)).isoformat()))
+    assert len(checks(session)) == 21

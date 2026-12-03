@@ -10,7 +10,7 @@ get_plan arguments ``from`` / ``to``.
 
 from __future__ import annotations
 
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any
 
 import pytest
@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import PlanItem
 from app.tools.registry import ToolError
-from tests.tools.conftest import TODAY, ToolCaller, add_event
+from tests.tools.conftest import BERLIN, TODAY, ToolCaller, add_event
 
 PRIVATE_TITLE = "Geheimer Arzttermin"
 WINTER = date(2026, 12, 7)
@@ -183,7 +183,8 @@ def test_collision_with_calendar_event_in_local_time(
         item(day, "11:00", 30, "beginnt-genau-am-ende"),  # saved
         item(day, "09:00", 30, "frei-vorher"),  # saved (wrong +1h offset would collide in DST)
     ]
-    out = call("save_plan", {"items": items, "replace_from": day.isoformat()})
+    now = datetime.combine(day - timedelta(days=1), time(12), tzinfo=BERLIN)  # inside the window
+    out = call("save_plan", {"items": items, "replace_from": day.isoformat()}, now=now)
     assert {i["title"] for i in out["saved"]} == {
         "endet-genau-am-start",
         "beginnt-genau-am-ende",
@@ -341,3 +342,144 @@ def test_seed_calendar_collision_is_detected(seeded: Session, call: ToolCaller) 
     assert [i["title"] for i in out["rejected"]] == ["a"]
     assert [i["title"] for i in out["saved"]] == ["b"]
     assert "Vorlesung" not in str(out)
+
+
+# ---------------------------------------------------------------- guards (fix round 1)
+
+LAST_OK = TODAY + timedelta(days=90)
+FIRST_OK = TODAY - timedelta(days=1)
+
+
+def test_window_bounds_are_inclusive(session: Session, call: ToolCaller) -> None:
+    out = call(
+        "save_plan",
+        {
+            "items": [item(FIRST_OK, "07:00"), item(LAST_OK, "07:00")],
+            "replace_from": FIRST_OK.isoformat(),
+        },
+    )
+    assert len(out["saved"]) == 2
+
+
+@pytest.mark.parametrize("offset", [-2, 91, 400])
+def test_replace_from_outside_window_rejected(
+    session: Session, call: ToolCaller, offset: int
+) -> None:
+    d = TODAY + timedelta(days=offset)
+    session.add(
+        PlanItem(
+            date=TODAY, time=time(8), title="alt", minutes=30, type="Training", created_by="coach"
+        )
+    )
+    session.flush()
+    for items in ([], [item(d, "08:00")]):
+        with pytest.raises(ToolError):
+            call("save_plan", {"items": items, "replace_from": d.isoformat()})
+    assert [p.title for p in plan_rows(session)] == ["alt"]  # nothing deleted
+
+
+@pytest.mark.parametrize("offset", [-2, 91])
+def test_item_date_outside_window_rejected_atomically(
+    session: Session, call: ToolCaller, offset: int
+) -> None:
+    bad = TODAY + timedelta(days=offset)
+    with pytest.raises(ToolError):
+        call(
+            "save_plan",
+            {
+                "items": [item(WINTER, "08:00"), item(bad, "08:00")],
+                "replace_from": FIRST_OK.isoformat(),
+            },
+        )
+    assert count(session) == 0
+
+
+def test_empty_items_inside_window_allowed(session: Session, call: ToolCaller) -> None:
+    out = call("save_plan", {"items": [], "replace_from": TODAY.isoformat()})
+    assert out["saved"] == []
+
+
+def add_user_item(session: Session, d: date, hh: int, minutes: int, title: str) -> None:
+    session.add(
+        PlanItem(
+            date=d, time=time(hh), title=title, minutes=minutes, type="Wellness", created_by="user"
+        )
+    )
+    session.flush()
+
+
+def test_overlap_with_user_plan_item_rejected_without_title(
+    session: Session, call: ToolCaller
+) -> None:
+    add_user_item(session, WINTER, 18, 60, "Privat-Titel-XYZ")
+    out = call(
+        "save_plan",
+        {
+            "items": [
+                item(WINTER, "18:30", 30, "kollidiert"),
+                item(WINTER, "19:00", 30, "grenzt-an"),  # touches the end: no overlap
+                item(WINTER, "17:30", 30, "grenzt-davor"),  # ends at 18:00: no overlap
+            ],
+            "replace_from": WINTER.isoformat(),
+        },
+    )
+    assert [r["title"] for r in out["rejected"]] == ["kollidiert"]
+    assert "Nutzer" in out["rejected"][0]["reason"]
+    assert [s["title"] for s in out["saved"]] == ["grenzt-an", "grenzt-davor"]
+    assert "Privat-Titel-XYZ" not in str(out)
+    assert any(p.title == "Privat-Titel-XYZ" for p in plan_rows(session))  # user item untouched
+
+
+def test_user_item_running_past_midnight_blocks_next_day(
+    session: Session, call: ToolCaller
+) -> None:
+    add_user_item(session, WINTER, 23, 120, "spät")  # 23:00-01:00
+    out = call(
+        "save_plan",
+        {
+            "items": [item(WINTER + timedelta(days=1), "00:30", 15, "früh")],
+            "replace_from": WINTER.isoformat(),
+        },
+    )
+    assert len(out["rejected"]) == 1
+
+
+def test_nonexistent_dst_gap_time_rejected(session: Session, call: ToolCaller) -> None:
+    """2026-03-29 02:00 CET jumps to 03:00 CEST: 02:30 does not exist (needs NOW before it)."""
+    now = datetime(2026, 3, 20, 12, 0, tzinfo=BERLIN)
+    gap = date(2026, 3, 29)
+    with pytest.raises(ToolError) as exc:
+        call(
+            "save_plan",
+            {
+                "items": [item(gap - timedelta(days=1), "07:00"), item(gap, "02:30")],
+                "replace_from": "2026-03-21",
+            },
+            now=now,
+        )
+    assert "02:30" in str(exc.value)
+    assert "Zeitumstellung" in str(exc.value)
+    assert count(session) == 0
+    ok = call(
+        "save_plan",
+        {"items": [item(gap, "03:30"), item(gap, "01:30")], "replace_from": "2026-03-21"},
+        now=now,
+    )
+    assert len(ok["saved"]) == 2
+
+
+def test_replaced_count_reports_deleted_rows(session: Session, call: ToolCaller) -> None:
+    for i in range(3):
+        session.add(
+            PlanItem(
+                date=WINTER,
+                time=time(6 + i),
+                title=f"c{i}",
+                minutes=30,
+                type="Training",
+                created_by="coach",
+            )
+        )
+    session.flush()
+    out = call("save_plan", {"items": [], "replace_from": WINTER.isoformat()})
+    assert out["replaced"] == 3
