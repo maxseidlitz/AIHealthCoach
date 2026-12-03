@@ -12,6 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.routing import Mount, Route
 
+from app.coach import routes as routes_coach
 from app.config import get_settings
 from app.db.session import get_session
 from app.ingest import routes_checkin, routes_hae
@@ -20,7 +21,7 @@ from app.mcp_server import create_mcp_app
 logging.basicConfig(level=get_settings().log_level.upper())
 # MCP/SSE/HTTP client libraries log request details at DEBUG (tool arguments, results); keep
 # them at WARNING whatever LOG_LEVEL is, so health values and memory content never reach logs.
-for _noisy in ("mcp", "sse_starlette", "httpx", "httpx2", "httpcore"):
+for _noisy in ("mcp", "sse_starlette", "httpx", "httpx2", "httpcore", "anthropic"):
     logging.getLogger(_noisy).setLevel(logging.WARNING)
 logger = logging.getLogger(__name__)
 
@@ -48,6 +49,7 @@ app = FastAPI(
 
 app.include_router(routes_hae.router)
 app.include_router(routes_checkin.router)
+app.include_router(routes_coach.router)
 
 # MCP at /mcp (exact path and every sub-path), authenticated inside ``mcp_app`` (Bearer MCP_TOKEN).
 # A Mount alone would redirect "/mcp" to "/mcp/" (307), which breaks POST clients.

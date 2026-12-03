@@ -147,6 +147,16 @@ geschrieben und gilt als **nicht vertrauenswürdige Daten**, auch `goal`. Weiter
 `request_health_check` höchstens 20 offene Checks, keine Duplikate (gleiche Art und Fälligkeit),
 Fälligkeit höchstens 30 Tage voraus; `save_plan` nur für Daten von gestern bis heute+90 Tage.
 
+## Coach-API
+
+`POST /api/chat` (Body `{"message": "..."}`, 1-2000 Zeichen) streamt die Antwort als Server-Sent
+Events (`text`, `tool`, `done`, `error`). Der Server führt die Tool-Schleife (höchstens 8 Runden)
+selbst aus. `GET /api/chat?limit=` liefert den Verlauf, `DELETE /api/chat` löscht ihn.
+Authentifizierung: `Authorization: Bearer <API_TOKEN>` (mindestens 32 Zeichen, sonst 503; Session-Login
+folgt in M5). Ohne `ANTHROPIC_API_KEY` antwortet der Chat mit 503, bei bereits laufendem Chat mit 409.
+Das Tageslimit an Anthropic-Aufrufen steht im Setting `llm_daily_limit` (Default 60); danach
+antwortet der Coach freundlich ohne API-Aufruf. Prompts und Antworten werden nicht geloggt.
+
 ## Docker
 
 Der Stack (`api` + `ntfy`) läuft als linux/amd64-Image und bindet Ports nur an `127.0.0.1`.
