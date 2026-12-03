@@ -1,0 +1,29 @@
+"""FastAPI application and route registration."""
+
+import logging
+from typing import Annotated
+
+from fastapi import Depends, FastAPI
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.db.session import get_session
+
+logging.basicConfig(level=get_settings().log_level.upper())
+logger = logging.getLogger(__name__)
+
+app = FastAPI(title="Baseline", version="0.1.0")
+
+
+@app.get("/health")
+def health(session: Annotated[Session, Depends(get_session)]) -> JSONResponse:
+    """Liveness + DB ping. No auth (only reachable inside the tailnet)."""
+    try:
+        session.execute(text("SELECT 1"))
+    except SQLAlchemyError:
+        logger.warning("health check: database ping failed")
+        return JSONResponse(status_code=503, content={"status": "degraded", "db": "error"})
+    return JSONResponse(status_code=200, content={"status": "ok", "db": "ok"})
