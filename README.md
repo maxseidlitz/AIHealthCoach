@@ -74,9 +74,19 @@ Check-ins per iOS-Kurzbefehl: [docs/setup-checkin-shortcut.md](docs/setup-checki
 Der Server stellt die 10 Coach-Tools (Registry `app/tools/`) per MCP bereit: Streamable HTTP unter
 `/mcp` (Bearer-Token) oder lokal per stdio. Token erzeugen (`openssl rand -hex 32`) und in
 `deploy/.env` als `MCP_TOKEN=...` eintragen (Vorlage: `deploy/.env.example`, nie committen).
-Ohne gesetztes `MCP_TOKEN` antwortet `/mcp` mit 503, mit falschem Token mit 401.
+Das Token muss **mindestens 32 Zeichen** lang sein; ein kürzeres (oder leeres) Token gilt als nicht
+gesetzt. Ohne gültig gesetztes `MCP_TOKEN` antwortet `/mcp` mit 503, mit falschem Token mit 401
+(fehlgeschlagene Anmeldungen werden mit Client-Adresse und Pfad, nie mit Token oder Headern, als
+WARNING geloggt). Request-Bodies sind auf 256 KB begrenzt.
 
-**Claude Code** ([Doku](https://code.claude.com/docs/en/mcp)):
+Optional: `MCP_ALLOWED_HOSTS` (kommagetrennte Host-Header, z. B. `baseline.tailnet.ts.net:*`)
+aktiviert zusätzlich den DNS-Rebinding-Schutz des MCP-SDK; leer = aus. Der Default ist sicher, weil
+jede Anfrage ohne Bearer-Token vor dem SDK mit 401 endet (ein Browser unter fremdem Host-Namen kennt
+das Token nicht). Ist die Liste gesetzt, werden außerdem Anfragen mit `Origin`-Header (Browser)
+abgelehnt; MCP-Clients senden keinen.
+
+**Claude Code** (Abschnitt "Option 1: Add a remote HTTP server" in der
+[Doku](https://code.claude.com/docs/en/mcp), geprüft: `--transport http` und `--header`):
 
 ```bash
 claude mcp add --transport http baseline https://<tailscale-host>/mcp \
@@ -84,19 +94,30 @@ claude mcp add --transport http baseline https://<tailscale-host>/mcp \
 ```
 
 **Claude Desktop**, Variante A: Remote-Server per [`mcp-remote`](https://github.com/geelen/mcp-remote)
-in `claude_desktop_config.json` ([Doku](https://modelcontextprotocol.io/docs/develop/connect-local-servers)):
+in `claude_desktop_config.json` (macOS `~/Library/Application Support/Claude/`, Windows
+`%APPDATA%\Claude\`; mcp-remote-README, Abschnitte "Claude Desktop" und "Custom Headers"). Die
+Schreibweise `Authorization:${AUTH_HEADER}` ohne Leerzeichen und das Token in `env` ist der dort
+beschriebene Workaround für Leerzeichen in `args` (Claude Desktop unter Windows); `-y` empfiehlt der
+Abschnitt "Flags", `--transport http-only` ist in "Transport Strategies" beschrieben:
 
 ```json
 {
   "mcpServers": {
     "baseline": {
       "command": "npx",
-      "args": ["mcp-remote", "https://<tailscale-host>/mcp", "--header", "Authorization:${AUTH_HEADER}"],
+      "args": ["-y", "mcp-remote", "https://<tailscale-host>/mcp", "--transport", "http-only", "--header", "Authorization:${AUTH_HEADER}"],
       "env": { "AUTH_HEADER": "Bearer <MCP_TOKEN>" }
     }
   }
 }
 ```
+
+Nicht verifiziert – bitte manuell prüfen: die Claude-Desktop-Anleitung auf modelcontextprotocol.io
+(`connect-local-servers` / `connect-remote-servers`) war beim Prüfen nicht erreichbar (Proxy), und
+ob die aktuelle Claude-Desktop-Version die `mcpServers`-Datei neben den Connectors in den
+Einstellungen noch so einliest, wurde nicht getestet. Auch dass `mcp-remote` mit dem
+Tailscale-Zertifikat und dem `${...}`-Platzhalter in `args` unter macOS funktioniert, ist nur aus
+dessen README abgeleitet.
 
 Variante B: lokal per stdio (Entwicklung, gleiche DB über `DATABASE_URL`; kein Token nötig):
 
@@ -113,8 +134,18 @@ Variante B: lokal per stdio (Entwicklung, gleiche DB über `DATABASE_URL`; kein 
 
 Die schreibenden Tools (`save_plan`, `request_health_check`, `remember`) sind standardmäßig aktiv.
 Mit dem Setting `mcp_write_tools=false` (Tabelle `settings`, Wert JSON `false`) werden sie weder
-gelistet noch ausgeführt; das Setting wird bei jeder Anfrage neu gelesen. `get_days`, `get_trend`
-und `get_checkins` lassen sich mit `share_daily_data=false` sperren.
+gelistet noch ausgeführt; das Setting wird bei jeder Anfrage neu gelesen.
+
+Sperren sind **fail closed**: nur der gespeicherte JSON-Wert `true` (oder keine Zeile, Default `true`)
+schaltet frei. Jeder andere Wert (`false`, `0`, `"true"`, `null` ...) sperrt bzw. deaktiviert. Mit
+`share_daily_data` ungleich `true` sind `get_days`, `get_trend` und `get_checkins` gesperrt;
+`get_overview` liefert dann ohne Rohwerte (heutige Schlaf-/HRV-/Ruhepuls-Werte, Baselines,
+Check-in) nur Readiness, HRV-Streak, Schlafdefizit, Termin-Last, Ziel, Datum und `locked: true`.
+`get_patterns` enthält ohnehin nur Aggregate (Gruppenmittel, Streak, Defizit) und bleibt verfügbar.
+Das Coach-Gedächtnis (`remember`) fasst höchstens 100 Schlüssel; sein Inhalt ist vom Modell
+geschrieben und gilt als **nicht vertrauenswürdige Daten**, auch `goal`. Weitere Grenzen:
+`request_health_check` höchstens 20 offene Checks, keine Duplikate (gleiche Art und Fälligkeit),
+Fälligkeit höchstens 30 Tage voraus; `save_plan` nur für Daten von gestern bis heute+90 Tage.
 
 ## Docker
 
