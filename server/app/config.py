@@ -1,0 +1,48 @@
+"""Application settings, read from environment variables (no prefix) and an optional `.env`."""
+
+from functools import lru_cache
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    # Storage / locale
+    database_url: str = "sqlite:///./data/baseline.db"
+    timezone: str = "Europe/Berlin"
+    log_level: str = "INFO"
+    demo_mode: bool = False
+
+    # Tokens and keys
+    ingest_token: SecretStr | None = None
+    mcp_token: SecretStr | None = None
+    anthropic_api_key: SecretStr | None = None
+
+    # LLM models
+    coach_model: str = "claude-sonnet-5-5"
+    cheap_model: str = "claude-haiku-5-5"
+
+    # CalDAV (comma-separated calendar lists, parsed by the consumer)
+    caldav_url: str | None = None
+    caldav_user: str | None = None
+    caldav_password: SecretStr | None = None
+    caldav_calendars: str = ""
+    work_calendars: str = ""
+
+    # PWA login
+    app_password_hash: SecretStr | None = None
+    session_secret: SecretStr | None = None
+
+    # Push
+    vapid_public_key: str | None = None
+    vapid_private_key: SecretStr | None = None
+    vapid_subject: str | None = None
+    ntfy_url: str | None = None
+    ntfy_topic: str | None = None
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
