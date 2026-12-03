@@ -8,10 +8,12 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import CalendarEvent, Checkin, CoachMemory, DailySummary
+from app.tools.settings import set_setting
 from scripts.seed_testdata import seed
 from tests.tools.conftest import NOW, TODAY, ToolCaller, assert_rounded, berlin, has_number
 
@@ -133,3 +135,41 @@ def test_today_is_the_local_day(seeded: Session, call: ToolCaller) -> None:
     late_utc = datetime(2026, 12, 3, 23, 30, tzinfo=UTC)
     assert call("get_overview", now=late_utc)["date"] == "2026-12-04"
     assert call("get_overview", now=NOW)["date"] == "2026-12-03"
+
+
+# ---------------------------------------------------------------- share_daily_data lock
+
+RAW_KEYS = {"today", "baselines", "checkin_today"}
+KEPT_KEYS = {"date", "readiness", "hrv_streak_days", "sleep_debt_h", "load", "goal", "locked"}
+
+
+@pytest.mark.parametrize("stored", [False, 0, 1, "true", "false", None, [], {}, "yes"])
+def test_locked_overview_omits_raw_values(
+    seeded: Session, call: ToolCaller, stored: object
+) -> None:
+    """Fail closed: every stored value except exactly True locks (non-boolean included)."""
+    seeded.add(Checkin(at=berlin(TODAY, 19, 0), stress=4, energy=2, mood=3))
+    seeded.add(CoachMemory(key="goal", value="Halbmarathon"))
+    set_setting(seeded, "share_daily_data", stored)
+    out = call("get_overview")
+    assert out["locked"] is True
+    assert set(out) == KEPT_KEYS
+    assert out["readiness"] is not None
+    assert out["load"]["today_cal_h"] is not None  # calendar load stays
+    assert out["goal"] == "Halbmarathon"
+
+
+def test_unlocked_overview_has_raw_values_and_flag(seeded: Session, call: ToolCaller) -> None:
+    out = call("get_overview")  # no settings row -> default True
+    assert out["locked"] is False
+    assert set(out) >= RAW_KEYS
+    set_setting(seeded, "share_daily_data", True)
+    assert call("get_overview")["locked"] is False
+
+
+def test_get_patterns_has_no_per_day_values(seeded: Session, call: ToolCaller) -> None:
+    """get_patterns stays available when locked: only aggregates, no date-keyed values."""
+    set_setting(seeded, "share_daily_data", False)
+    out = call("get_patterns")
+    assert set(out) == {"load_effect", "hrv_streak_days", "sleep_debt_h"}
+    assert "series" not in out

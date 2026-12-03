@@ -1,4 +1,8 @@
-"""get_patterns: computed relationships (calendar load effect, streak, sleep debt)."""
+"""get_patterns: computed relationships (calendar load effect, streak, sleep debt).
+
+Aggregates only (group means over >= 16 days, a streak length, a 7-day debt); no per-day
+value is ever returned, so the tool stays available when ``share_daily_data`` is locked.
+"""
 
 from __future__ import annotations
 

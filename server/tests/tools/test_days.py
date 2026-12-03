@@ -110,3 +110,12 @@ def test_lock_can_be_lifted(seeded: Session, call: ToolCaller) -> None:
     set_setting(seeded, "share_daily_data", False)
     set_setting(seeded, "share_daily_data", True)
     assert call("get_days", {"days": 3})["days"]
+
+
+@pytest.mark.parametrize("stored", [0, "true", None, "yes", [1]])
+def test_non_boolean_stored_value_locks(seeded: Session, call: ToolCaller, stored: object) -> None:
+    """Fail closed: only a stored True (or no row) shares the data."""
+    set_setting(seeded, "share_daily_data", stored)
+    with pytest.raises(ToolError) as exc:
+        call("get_days", {"days": 3})
+    assert str(exc.value) == LOCK_MESSAGE

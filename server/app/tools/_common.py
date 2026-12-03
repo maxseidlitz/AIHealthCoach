@@ -12,7 +12,7 @@ from app.analytics.timeutil import local_day
 from app.config import get_settings
 from app.db.models import DailySummary
 from app.tools.registry import ToolError
-from app.tools.settings import get_setting
+from app.tools.settings import flag_enabled
 
 LOCKED_MESSAGE = "Tageswerte sind vom Nutzer gesperrt (share_daily_data=false)."
 # daily_summary window for baseline (30 d), 7-day debt and HRV streaks.
@@ -32,8 +32,13 @@ def hhmm(ts: datetime) -> str:
     return ts.astimezone(tz()).strftime("%H:%M")
 
 
+def daily_data_shared(session: Session) -> bool:
+    """Fail closed: only a stored ``True`` (or no row, default True) means shared."""
+    return flag_enabled(session, "share_daily_data")
+
+
 def require_daily_data(session: Session) -> None:
-    if not get_setting(session, "share_daily_data", True):
+    if not daily_data_shared(session):
         raise ToolError(LOCKED_MESSAGE)
 
 
