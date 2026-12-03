@@ -3,9 +3,9 @@
 | Meilenstein | Status | Branch | PR | Gate-Runden |
 |---|---|---|---|---|
 | M0 Repo, Compose, Config, DB, Seed, CI | merged | claude/m0-foundation | #1 | 2 |
-| M1 Analytik + Regeln | in claude/m0-foundation gemergt | claude/m1-analytics | #2 | 2 |
-| M2 Ingest HAE + Check-ins + CalDAV | review_ready | claude/m2-ingest | #3 | 2 |
-| M3 Tool-Registry + MCP | offen | – | – | 0 |
+| M1 Analytik + Regeln | merged (mit #3) | claude/m1-analytics | #2, #3 | 2 |
+| M2 Ingest HAE + Check-ins + CalDAV | merged | claude/m2-ingest | #3 | 2 |
+| M3 Tool-Registry + MCP | in_progress | claude/m3-tools | – | 0 |
 | M4 Coach-API | offen | – | – | 0 |
 | M5 PWA | offen | – | – | 0 |
 | M6 Agent-Jobs + Push | offen | – | – | 0 |
@@ -13,7 +13,7 @@
 | M8 Härtung | offen | – | – | 0 |
 
 ## Aktuelle Phase
-M0 gemergt (main), M1 im M0-Branch gemergt (PR nach main offen als Frage an Max). M2: PR offen. Danach Pause (S5), bis Max merged.
+M0–M2 gemergt (main). M3: Bauen (P1, P2, P3, Tests).
 
 ## Getroffene Entscheidungen (nicht neu verhandeln)
 - 2026-12-03: Spezifikation = docs/AGENT_BRIEF.md; Defaults aus §18 gelten.
