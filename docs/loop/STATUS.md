@@ -5,7 +5,7 @@
 | M0 Repo, Compose, Config, DB, Seed, CI | merged | claude/m0-foundation | #1 | 2 |
 | M1 Analytik + Regeln | merged (mit #3) | claude/m1-analytics | #2, #3 | 2 |
 | M2 Ingest HAE + Check-ins + CalDAV | merged | claude/m2-ingest | #3 | 2 |
-| M3 Tool-Registry + MCP | in_progress | claude/m3-tools | – | 0 |
+| M3 Tool-Registry + MCP | review_ready | claude/m3-tools | (PR folgt) | 2 |
 | M4 Coach-API | offen | – | – | 0 |
 | M5 PWA | offen | – | – | 0 |
 | M6 Agent-Jobs + Push | offen | – | – | 0 |
@@ -13,7 +13,7 @@
 | M8 Härtung | offen | – | – | 0 |
 
 ## Aktuelle Phase
-M0–M2 gemergt (main). M3: Bauen (P1, P2, P3, Tests).
+M0–M2 gemergt (main). M3: PR offen. Danach Pause (S5), bis Max merged.
 
 ## Getroffene Entscheidungen (nicht neu verhandeln)
 - 2026-12-03: Spezifikation = docs/AGENT_BRIEF.md; Defaults aus §18 gelten.
@@ -34,3 +34,4 @@ M0–M2 gemergt (main). M3: Bauen (P1, P2, P3, Tests).
 2026-12-03 M0 | Re-Review: beide APPROVE, 5 MINOR | tmpfs-Optionen, gehärteter CI-Smoke, ADR 0001, engerer pytest.raises, Docs-Positivtest | Gate grün, 80 Tests
 2026-12-03 M1 | Reviews APPROVE, 8 MINOR | Recompute-Grenze 730 Tage, Index-taugliche Start-Query, Event-Bucketing, HRV-Fallback Hauptschlaf, Regel-Fenster + exakte Dedupe-Keys, half-up sleep_debt, Docs | Gate grün, 268 Tests
 2026-12-03 M2 | Review: Security MAJOR (Check-in-Auth nach Body-Parsing) + Minors | Fix-Runde 1, Re-Review APPROVE, Check-in-Zeitfenster nachgezogen | Gate grün
+2026-12-03 M3 | Reviews: Sperre in get_overview umgehbar, unbegrenzte Schreibzugriffe, flaky stdio-Test (3 MAJOR) | Fix-Runde 1, Re-Review APPROVE | Gate grün, 709 Tests

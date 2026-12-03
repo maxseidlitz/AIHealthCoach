@@ -58,4 +58,4 @@ Gemessen nach Fix-Runde 1 (Sandbox-Build mit Proxy-Variante des Dockerfiles, `do
 | Image-Größe (`docker images`) | 278 MB | 389 MB | +111 MB |
 | RAM API-Container im Leerlauf (`docker stats`) | ca. 54 MiB | 91.6 MiB (nach 20 s weiter: 93.1 MiB) | ca. +38 MiB |
 
-Einordnung: der Zuwachs kommt durch `mcp` und seine transitiven Abhängigkeiten (Aufschlüsselung nicht gemessen); auf dem Zielsystem (Mac mini, 16 GB) unkritisch, aber deutlich. Alternative (handgeschriebenes JSON-RPC) wurde aus Sicherheits-/Wartungsgründen verworfen (siehe Präzisierungen).
+Einordnung: der Zuwachs kommt durch `mcp` und seine transitiven Abhängigkeiten (Aufschlüsselung nicht gemessen); auf dem ZimaBoard (Ziel: RAM < 300 MB im Leerlauf, `mem_limit` 384 MB) mit ~92 MiB noch im Budget, aber deutlich; Spitzenwerte bei Tool-Aufrufen sind nicht gemessen. Alternative (handgeschriebenes JSON-RPC) wurde aus Sicherheits-/Wartungsgründen verworfen (siehe Präzisierungen).

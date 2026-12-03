@@ -163,7 +163,7 @@ class McpAuthMiddleware:
             # Metadata only: never log headers or the supplied token.
             client = scope.get("client")
             logger.warning(
-                "MCP auth failed: client=%s path=%s",
+                "MCP auth failed: client=%s path=%r",
                 client[0] if client else "unknown",
                 str(scope.get("path", ""))[:200],
             )
