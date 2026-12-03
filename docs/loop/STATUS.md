@@ -2,7 +2,7 @@
 
 | Meilenstein | Status | Branch | PR | Gate-Runden |
 |---|---|---|---|---|
-| M0 Repo, Compose, Config, DB, Seed, CI | offen | – | – | 0 |
+| M0 Repo, Compose, Config, DB, Seed, CI | in_progress | claude/m0-foundation | – | 0 |
 | M1 Analytik + Regeln | offen | – | – | 0 |
 | M2 Ingest HAE + Check-ins + CalDAV | offen | – | – | 0 |
 | M3 Tool-Registry + MCP | offen | – | – | 0 |
@@ -13,10 +13,11 @@
 | M8 Härtung | offen | – | – | 0 |
 
 ## Aktuelle Phase
-Loop-Entwurf liegt zur Freigabe bei Max.
+M0: Bauen (P1 + Tests).
 
 ## Getroffene Entscheidungen (nicht neu verhandeln)
 - 2026-12-03: Spezifikation = docs/AGENT_BRIEF.md; Defaults aus §18 gelten.
+- 2026-12-03: Loop freigegeben (Max). Meilensteine als gestapelte Branches claude/mN-<slug>, PR je Meilenstein.
 
 ## Offene Fragen an Max
 - (keine)
