@@ -1,0 +1,26 @@
+# Only runtime files go into the image (see Dockerfile).
+**/__pycache__
+**/*.pyc
+.venv
+.mypy_cache
+.pytest_cache
+.ruff_cache
+.coverage
+htmlcov
+tests
+data
+*.db
+*.sqlite
+*.sqlite3
+.env
+*.env
+Dockerfile
+.dockerignore
+# SQLite side files and backups
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite-wal
+*.sqlite-shm
+*.bak
+*.db.gz

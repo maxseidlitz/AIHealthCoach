@@ -1,0 +1,57 @@
+[project]
+name = "baseline-server"
+version = "0.1.0"
+description = "Baseline – personal health coach backend"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi==0.165.1",
+    # uvicorn without [standard]: only the fast loop/parser, no watchfiles/websockets/dotenv/yaml.
+    "uvicorn==0.55.0",
+    "uvloop==0.23.0; sys_platform != 'win32'",
+    "httptools==0.9.0",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.4",
+    "sqlalchemy==2.1.9",
+    "alembic==1.20.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+    "ruff==0.17.6",
+    "mypy==2.4.1",
+    "httpx==0.29.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF"]
+
+[tool.ruff.lint.isort]
+# server/alembic/ (migration scripts) would otherwise make ruff treat `alembic` as first-party.
+known-third-party = ["alembic"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+packages = ["app", "scripts", "tests"]
+plugins = ["pydantic.mypy"]
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov=app --cov=scripts --cov-report=term-missing"
