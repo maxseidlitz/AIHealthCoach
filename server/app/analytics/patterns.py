@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from app.analytics.baselines import baseline
+from app.analytics.rounding import round_half_up
 from app.analytics.timeutil import day_bounds, merged_hours
 
 HRV_STREAK_MARGIN_MS = 3.0
@@ -16,11 +17,12 @@ LOAD_EFFECT_HIGH_H = 5.0
 LOAD_EFFECT_MIN_N = 8
 
 
-def hrv_streak(hrv: Mapping[date, float | None], today: date) -> int:
+def hrv_streak(hrv: Mapping[date, float | None], today: date, max_days: int | None = None) -> int:
     """Consecutive days back from ``today`` with HRV below today's baseline - 3 ms.
 
     If ``today`` has no HRV value yet, counting starts at the day before. A missing
-    value breaks the streak. No baseline → 0.
+    value breaks the streak. No baseline → 0. ``max_days`` caps the result (and the
+    loop) for callers that only loaded a bounded window.
     """
     base = baseline(hrv, today)
     if base is None:
@@ -28,22 +30,26 @@ def hrv_streak(hrv: Mapping[date, float | None], today: date) -> int:
     threshold = base - HRV_STREAK_MARGIN_MS
     day = today if hrv.get(today) is not None else today - timedelta(days=1)
     streak = 0
-    while True:
+    while max_days is None or streak < max_days:
         v = hrv.get(day)
         if v is None or not v < threshold:
             return streak
         streak += 1
         day -= timedelta(days=1)
+    return streak
 
 
 def sleep_debt(sleep_h: Mapping[date, float | None], today: date) -> float:
-    """Σ max(0, 7.5 - sleep_h) over ``[today - 6, today]``; missing days count 0. 1 decimal."""
+    """Σ max(0, 7.5 - sleep_h) over ``[today - 6, today]``; missing days count 0.
+
+    Rounded half up to 1 decimal (``0.25`` → ``0.3``).
+    """
     total = 0.0
     for offset in range(SLEEP_DEBT_DAYS):
         v = sleep_h.get(today - timedelta(days=offset))
         if v is not None:
             total += max(0.0, SLEEP_TARGET_H - v)
-    return round(total, 1)
+    return round_half_up(total, 1)
 
 
 @dataclass(frozen=True)

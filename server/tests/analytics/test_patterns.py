@@ -108,6 +108,13 @@ def test_hrv_streak_uses_todays_baseline_for_all_days() -> None:
     assert hrv_streak(s, T) == 11
 
 
+def test_hrv_streak_capped_by_max_days() -> None:
+    s = _streak_series(3)  # uncapped streak = 4
+    assert hrv_streak(s, T) == 4
+    assert hrv_streak(s, T, max_days=2) == 2
+    assert hrv_streak(s, T, max_days=10) == 4
+
+
 # --- sleep_debt ------------------------------------------------------------------------
 
 
@@ -144,6 +151,13 @@ def test_sleep_debt_rounded_to_one_decimal() -> None:
     assert sleep_debt({T: 7.27, ago(1): 7.31}, T) == pytest.approx(0.4, abs=1e-9)
     # 0.06 + 0.03 = 0.09 -> 0.1
     assert sleep_debt({T: 7.44, ago(1): 7.47}, T) == pytest.approx(0.1, abs=1e-9)
+
+
+def test_sleep_debt_rounds_half_up() -> None:
+    # 7.5 - 7.25 = 0.25 exactly -> 0.3 (Python's round() would give 0.2)
+    assert sleep_debt({T: 7.25}, T) == 0.3
+    # 0.25 + 0.5 = 0.75 -> 0.8
+    assert sleep_debt({T: 7.25, ago(1): 7.0}, T) == 0.8
 
 
 # --- load_effect -----------------------------------------------------------------------

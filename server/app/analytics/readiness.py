@@ -1,7 +1,8 @@
 """Readiness score (brief §8). Coefficients live in one constant for later calibration."""
 
-import math
 from dataclasses import dataclass
+
+from app.analytics.rounding import round_half_up
 
 
 @dataclass(frozen=True)
@@ -46,4 +47,4 @@ def readiness(
         - max(0.0, cal - params.cal_free) * params.cal
     )
     clamped = min(max(raw, float(params.lo)), float(params.hi))
-    return math.floor(clamped + 0.5)
+    return int(round_half_up(clamped))
