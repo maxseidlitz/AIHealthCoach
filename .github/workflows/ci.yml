@@ -41,7 +41,7 @@ jobs:
         run: docker build --platform linux/amd64 -t baseline-api:ci server
       - name: Smoke test (start, /health, seed)
         run: |
-          docker run -d --name api -p 127.0.0.1:8000:8000 baseline-api:ci
+          docker run -d --name api --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m --cap-drop ALL --security-opt no-new-privileges:true -p 127.0.0.1:8000:8000 baseline-api:ci
           for _ in $(seq 1 30); do
             if curl -fsS 127.0.0.1:8000/health; then ok=1; break; fi
             sleep 2

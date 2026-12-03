@@ -246,7 +246,7 @@ def test_autumn_fold_instants_stay_distinct(engine: Engine) -> None:
 def test_naive_datetime_rejected(session: Session) -> None:
     naive = datetime(2026, 11, 30, 6, 0)  # deliberately naive
     session.add(make_sample(source_id="naive-1", start=naive, end=naive))
-    with pytest.raises((StatementError, ValueError)):
+    with pytest.raises(StatementError, match="naive datetime"):
         session.commit()
     session.rollback()
     assert session.execute(select(Sample)).first() is None

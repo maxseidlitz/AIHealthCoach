@@ -20,7 +20,7 @@ services:
     # Hardening: immutable root fs (only /data and /tmp writable), no privilege escalation, no caps.
     read_only: true
     tmpfs:
-      - /tmp
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
     security_opt:
       - no-new-privileges:true
     cap_drop:
