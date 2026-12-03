@@ -55,6 +55,12 @@ betroffenen Tage neu. Abgesagte Termine (`STATUS:CANCELLED`) zählen nicht. Den
 | `CALDAV_CALENDARS` | Kommagetrennte Kalendernamen (Anzeigename, exakt); leer = alle |
 | `WORK_CALENDARS` | Teilmenge davon, die als Arbeitszeit (`work_h`) zählt |
 
+Ist `CALDAV_URL` weder `https` noch `localhost`/`127.0.0.1`/`*.ts.net`, schreibt der Sync eine
+Warnung ins Log (nur Hostname, keine Zugangsdaten). Liefert der Server für einen Kalender 0
+Termine, obwohl ≥ 5 im Fenster gespeichert sind, werden dessen Termine nicht gelöscht (Warnung).
+
+Hinweis: `raw_payloads`-Zeilen haben noch keinen „verarbeitet“-Marker (Follow-up M6).
+
 Das app-spezifische Passwort erzeugst du unter [account.apple.com](https://account.apple.com)
 → „Anmelden und Sicherheit“ → „App-spezifische Passwörter“
 ([Apple-Anleitung](https://support.apple.com/de-de/102654)). Es gehört nur in `deploy/.env`

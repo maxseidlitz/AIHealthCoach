@@ -12,10 +12,13 @@ All calendar data is synthetic.
 
 from __future__ import annotations
 
+import logging
 import subprocess
 from collections.abc import Callable, Iterator
 from datetime import UTC, date, datetime
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 from caldav.davclient import DAVClient
@@ -450,3 +453,133 @@ def test_sync_recomputes_after_change_and_delete(
     day14 = _summary(session, date(2025, 1, 14))
     assert day14.cal_h == pytest.approx(2.0)
     assert day14.meetings == 2
+
+
+# --- review round 1: guards and warnings (mocked client) ------------------------------------
+
+
+class _FakeResource:
+    def __init__(self, component: Any) -> None:
+        self._component = component
+
+    def get_icalendar_component(self) -> Any:
+        return self._component
+
+
+class _FakeClient:
+    def __init__(self, calendars: dict[str, list[Any]]) -> None:
+        self._calendars = calendars
+
+    def __enter__(self) -> _FakeClient:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+    def get_calendars(self) -> list[Any]:
+        return [
+            SimpleNamespace(url=f"http://x/{n}/", get_display_name=lambda n=n: n)
+            for n in self._calendars
+        ]
+
+    def search_calendar(self, calendar: Any, **_: Any) -> list[_FakeResource]:
+        return [_FakeResource(c) for c in self._calendars[calendar.get_display_name()]]
+
+
+def _component(uid: str, *extra: str) -> Any:
+    from icalendar import Event as ICalEvent
+
+    lines = [
+        "BEGIN:VEVENT",
+        f"UID:{uid}",
+        "DTSTART:20250114T150000Z",
+        "DTEND:20250114T160000Z",
+        *extra,
+        "END:VEVENT",
+    ]
+    return ICalEvent.from_ical("\r\n".join(lines))
+
+
+def _fake_factory(calendars: dict[str, list[Any]]) -> ClientFactory:
+    return lambda: cast("DAVClient", _FakeClient(calendars))
+
+
+def _seed(session: Session, n: int, calendar: str = "Arbeit") -> None:
+    session.add_all(
+        CalendarEvent(
+            uid=f"seed-{i}",
+            recurrence_id="",
+            calendar=calendar,
+            title="t",
+            start=utc(2025, 1, 10, 8 + i % 8),
+            end=utc(2025, 1, 10, 9 + i % 8),
+            all_day=False,
+        )
+        for i in range(n)
+    )
+    session.commit()
+
+
+def test_empty_server_answer_does_not_wipe_calendar(
+    session: Session, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    _set_calendars(monkeypatch, "Arbeit")
+    _seed(session, 5)
+
+    with caplog.at_level(logging.WARNING):
+        result = sync_calendars(session, _fake_factory({"Arbeit": []}), NOW)
+
+    assert result.deleted == 0
+    assert len(_rows(session)) == 5
+    assert "deletion skipped" in caplog.text
+
+
+def test_empty_server_answer_with_few_rows_deletes(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _set_calendars(monkeypatch, "Arbeit")
+    _seed(session, 4)
+
+    result = sync_calendars(session, _fake_factory({"Arbeit": []}), NOW)
+
+    assert result.deleted == 4
+
+
+def test_unexpanded_master_logs_warning_with_counts_only(
+    session: Session, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    _set_calendars(monkeypatch, "Arbeit")
+    master = _component("series-1", "SUMMARY:Secret title", "RRULE:FREQ=WEEKLY")
+
+    with caplog.at_level(logging.WARNING):
+        sync_calendars(session, _fake_factory({"Arbeit": [master]}), NOW)
+
+    assert "1 unexpanded recurring master" in caplog.text
+    assert "Secret title" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("url", "warns"),
+    [
+        ("http://cal.example.com/dav", True),
+        ("https://cal.example.com/dav", False),
+        ("http://localhost:5232/", False),
+        ("http://127.0.0.1:5232/", False),
+        ("http://box.tail1234.ts.net/dav", False),
+    ],
+)
+def test_plain_http_url_warning(
+    url: str, warns: bool, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    from app.ingest.caldav_sync import default_client_factory
+
+    monkeypatch.setenv("CALDAV_URL", url)
+    monkeypatch.setenv("CALDAV_USER", "user")
+    monkeypatch.setenv("CALDAV_PASSWORD", "pw-not-a-secret")
+    get_settings.cache_clear()
+
+    with caplog.at_level(logging.WARNING):
+        default_client_factory()
+
+    assert ("does not use https" in caplog.text) is warns
+    assert "pw-not-a-secret" not in caplog.text

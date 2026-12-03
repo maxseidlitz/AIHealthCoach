@@ -29,7 +29,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import cast
-from urllib.parse import unquote
+from urllib.parse import unquote, urlparse
 from zoneinfo import ZoneInfo
 
 from caldav.collection import Calendar
@@ -50,6 +50,9 @@ DAYS_AHEAD = 14
 # Column lengths of calendar_events (app/db/models.py).
 _UID_MAX = 255
 _CALENDAR_MAX = 128
+# Do not wipe a calendar's window when the server returns nothing but we hold this many rows.
+_EMPTY_GUARD_MIN_ROWS = 5
+_PLAIN_HTTP_OK_HOSTS = ("localhost", "127.0.0.1")
 
 
 class CalDAVNotConfiguredError(RuntimeError):
@@ -85,11 +88,21 @@ class _ParsedEvent:
         return (self.uid, self.recurrence_id)
 
 
+def _warn_if_insecure(url: str) -> None:
+    """Warn (host only, never credentials) if the URL is not https and not local/Tailscale."""
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme == "https" or host in _PLAIN_HTTP_OK_HOSTS or host.endswith(".ts.net"):
+        return
+    logger.warning("caldav: CALDAV_URL for host %s does not use https", host or "?")
+
+
 def default_client_factory() -> DAVClient:
     """Build a ``DAVClient`` from ``CALDAV_URL``/``CALDAV_USER``/``CALDAV_PASSWORD``."""
     settings = get_settings()
     if not settings.caldav_url or not settings.caldav_user or settings.caldav_password is None:
         raise CalDAVNotConfiguredError("CalDAV is not configured")
+    _warn_if_insecure(settings.caldav_url)
     return DAVClient(
         url=settings.caldav_url,
         username=settings.caldav_user,
@@ -168,7 +181,7 @@ def _fetch(
         selected = by_name
 
     events: dict[tuple[str, str], _ParsedEvent] = {}
-    fetched = skipped = 0
+    fetched = skipped = unexpanded = 0
     local_start, local_end = start.astimezone(tz), end.astimezone(tz)
     for name, calendar in selected:
         # expand=True + server_expand=True: CALDAV:expand on the server (RFC 4791 §9.6.5);
@@ -183,15 +196,26 @@ def _fetch(
         )
         for resource in results:
             fetched += 1
-            parsed = _parse(resource.get_icalendar_component(), name, tz)
+            component = resource.get_icalendar_component()
+            if component.get("RRULE") is not None and component.get("RECURRENCE-ID") is None:
+                unexpanded += 1
+            parsed = _parse(component, name, tz)
             if parsed is None or not (parsed.start < end and parsed.end > start):
                 skipped += 1
                 continue
             events[parsed.key] = parsed
+    if unexpanded:
+        logger.warning(
+            "caldav: %d unexpanded recurring master(s) received (server ignored expand); "
+            "only their first instance is synced",
+            unexpanded,
+        )
     return [n for n, _ in selected], events, fetched, skipped
 
 
 def _days(rows: Iterable[tuple[datetime, datetime]], tz: ZoneInfo) -> set[date]:
+    # Multi-day events are attributed to their start day only, consistent with
+    # app.analytics.summary (events bucketed by start).
     return {local_day(s, tz) for s, _ in rows}
 
 
@@ -259,8 +283,20 @@ def sync_calendars(
                 CalendarEvent.end > start,
             )
         ).all()
+        returned = {ev.calendar for ev in events.values()}
+        in_db: dict[str, int] = {}
         for row in stale:
-            if (row.uid, row.recurrence_id) in events:
+            in_db[row.calendar] = in_db.get(row.calendar, 0) + 1
+        guarded = {c for c, n in in_db.items() if c not in returned and n >= _EMPTY_GUARD_MIN_ROWS}
+        if guarded:
+            logger.warning(
+                "caldav: server returned 0 events for %d calendar(s) holding >= %d stored "
+                "events in the window; deletion skipped",
+                len(guarded),
+                _EMPTY_GUARD_MIN_ROWS,
+            )
+        for row in stale:
+            if (row.uid, row.recurrence_id) in events or row.calendar in guarded:
                 continue
             touched |= _days([(row.start, row.end)], tz)
             session.delete(row)
