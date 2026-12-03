@@ -89,7 +89,7 @@ def test_unique_constraints_exist_in_migrated_db(engine: Engine) -> None:
     def unique_column_sets(table: str) -> set[frozenset[str]]:
         sets = {frozenset(c["column_names"]) for c in insp.get_unique_constraints(table)}
         sets |= {
-            frozenset(i["column_names"])  # type: ignore[arg-type]
+            frozenset(c for c in i["column_names"] if c is not None)
             for i in insp.get_indexes(table)
             if i["unique"]
         }

@@ -9,16 +9,27 @@ All values are synthetic.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import Engine, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, StatementError
 from sqlalchemy.orm import Session
 
-from app.db.models import CalendarEvent, Insight, Sample, SleepSession, Workout
+from app.db.base import Base
+from app.db.models import (
+    CalendarEvent,
+    Checkin,
+    HealthCheck,
+    Insight,
+    PlanItem,
+    Sample,
+    SleepSession,
+    Workout,
+)
 
 BERLIN = ZoneInfo("Europe/Berlin")
 T0 = datetime(2026, 11, 30, 6, 0, tzinfo=UTC)
@@ -69,6 +80,7 @@ def make_workout(source: str = "hae", source_id: str = "w-1") -> Workout:
 def make_event(uid: str = "evt-1@example.invalid", recurrence_id: str = "") -> CalendarEvent:
     return CalendarEvent(
         uid=uid,
+        recurrence_id=recurrence_id,
         calendar="Arbeit",
         title="Jour fixe",
         start=T0 + timedelta(hours=3),
@@ -80,7 +92,6 @@ def make_event(uid: str = "evt-1@example.invalid", recurrence_id: str = "") -> C
 
 def make_insight(dedupe_key: str = "hrv_streak:2026-11-30") -> Insight:
     return Insight(
-        recurrence_id=recurrence_id,
         created_at=T0,
         kind="hrv_streak",
         severity="warn",
@@ -91,7 +102,7 @@ def make_insight(dedupe_key: str = "hrv_streak:2026-11-30") -> Insight:
     )
 
 
-FACTORIES = {
+FACTORIES: dict[str, Callable[[str, str], Base]] = {
     "samples": make_sample,
     "sleep_sessions": make_sleep,
     "workouts": make_workout,
@@ -136,17 +147,6 @@ def test_calendar_event_uid_unique_for_non_recurring(session: Session) -> None:
     session.commit()
 
 
-def test_insight_dedupe_key_unique(session: Session) -> None:
-    session.add(make_insight("k1"))
-    session.commit()
-    session.add(make_insight("k1"))
-    with pytest.raises(IntegrityError):
-        session.commit()
-    session.rollback()
-    session.add(make_insight("k2"))
-    session.commit()
-
-
 def test_recurring_instances_share_uid(session: Session) -> None:
     uid = "weekly@example.invalid"
     session.add(make_event(uid, ""))  # master / non-recurring
@@ -171,6 +171,17 @@ def test_recurrence_id_defaults_to_empty(session: Session) -> None:
     session.add(ev)
     session.commit()
     assert ev.recurrence_id == ""
+
+
+def test_insight_dedupe_key_unique(session: Session) -> None:
+    session.add(make_insight("k1"))
+    session.commit()
+    session.add(make_insight("k1"))
+    with pytest.raises(IntegrityError):
+        session.commit()
+    session.rollback()
+    session.add(make_insight("k2"))
+    session.commit()
 
 
 def _assert_utc_aware(value: datetime | None, expected: datetime) -> None:
@@ -230,3 +241,68 @@ def test_autumn_fold_instants_stay_distinct(engine: Engine) -> None:
         starts = [r.start for r in rows]
     assert starts[1] - starts[0] == timedelta(hours=1)
     assert date(2026, 10, 25) == starts[0].astimezone(BERLIN).date()
+
+
+def test_naive_datetime_rejected(session: Session) -> None:
+    naive = datetime(2026, 11, 30, 6, 0)  # deliberately naive
+    session.add(make_sample(source_id="naive-1", start=naive, end=naive))
+    with pytest.raises((StatementError, ValueError)):
+        session.commit()
+    session.rollback()
+    assert session.execute(select(Sample)).first() is None
+
+
+def _checkin(**kw: Any) -> Checkin:
+    data: dict[str, Any] = {"at": T0, "stress": 3, "energy": 3, "mood": None}
+    data.update(kw)
+    return Checkin(**data)
+
+
+def _health_check(**kw: Any) -> HealthCheck:
+    data: dict[str, Any] = {
+        "kind": "breathing_1min",
+        "requested_at": T0,
+        "due_at": T0 + timedelta(hours=2),
+        "status": "open",
+    }
+    data.update(kw)
+    return HealthCheck(**data)
+
+
+def _plan_item(**kw: Any) -> PlanItem:
+    data: dict[str, Any] = {
+        "date": date(2026, 12, 3),
+        "title": "Lockerer Lauf",
+        "minutes": 30,
+        "type": "Training",
+        "created_by": "coach",
+    }
+    data.update(kw)
+    return PlanItem(**data)
+
+
+CHECK_VIOLATIONS: list[tuple[str, Callable[[], Base]]] = [
+    ("checkins.stress=6", lambda: _checkin(stress=6)),
+    ("checkins.energy=0", lambda: _checkin(energy=0)),
+    ("checkins.mood=6", lambda: _checkin(mood=6)),
+    ("health_checks.status=foo", lambda: _health_check(status="foo")),
+    ("plan_items.type=Kraft", lambda: _plan_item(type="Kraft")),
+    ("plan_items.created_by=agent", lambda: _plan_item(created_by="agent")),
+]
+
+
+@pytest.mark.parametrize(
+    "factory", [f for _, f in CHECK_VIOLATIONS], ids=[i for i, _ in CHECK_VIOLATIONS]
+)
+def test_check_constraints_reject_invalid_values(
+    session: Session, factory: Callable[[], Base]
+) -> None:
+    session.add(factory())
+    with pytest.raises(IntegrityError):
+        session.commit()
+    session.rollback()
+
+
+def test_check_constraint_baselines_are_valid(session: Session) -> None:
+    session.add_all([_checkin(mood=5), _health_check(), _plan_item(created_by="user")])
+    session.commit()

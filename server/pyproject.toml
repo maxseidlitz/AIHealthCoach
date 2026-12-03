@@ -41,7 +41,7 @@ known-third-party = ["alembic"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-packages = ["app", "scripts"]
+packages = ["app", "scripts", "tests"]
 plugins = ["pydantic.mypy"]
 
 [tool.pydantic-mypy]
@@ -51,4 +51,4 @@ warn_required_dynamic_aliases = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--cov=app --cov-report=term-missing"
+addopts = "--cov=app --cov=scripts --cov-report=term-missing"

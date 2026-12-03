@@ -10,7 +10,7 @@ from app.config import Settings, get_settings
 
 def _settings() -> Settings:
     # Ignore any .env file on the developer machine; env is cleaned by conftest.
-    return Settings(_env_file=None)  # type: ignore[call-arg]
+    return Settings(_env_file=None)
 
 
 def test_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
