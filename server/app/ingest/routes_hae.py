@@ -18,6 +18,7 @@ from app.config import get_settings
 from app.db.models import RawPayload
 from app.db.session import get_session
 from app.ingest.auth import require_ingest_token
+from app.ingest.body import read_limited
 from app.ingest.hae import process_hae_payload, store_raw_payload
 
 logger = logging.getLogger(__name__)
@@ -27,30 +28,6 @@ router = APIRouter(tags=["ingest"])
 
 def _bad_request(detail: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail)
-
-
-def _too_large() -> HTTPException:
-    return HTTPException(status_code=413, detail="payload too large")
-
-
-async def _read_limited(request: Request, limit: int) -> bytes:
-    """Read the body, rejecting it early via Content-Length and while streaming."""
-    declared = request.headers.get("content-length")
-    if declared is not None:
-        try:
-            size = int(declared)
-        except ValueError:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, detail="invalid content-length"
-            ) from None
-        if size > limit:
-            raise _too_large()
-    buf = bytearray()
-    async for chunk in request.stream():
-        buf.extend(chunk)
-        if len(buf) > limit:
-            raise _too_large()
-    return bytes(buf)
 
 
 def _reject_constant(name: str) -> Any:
@@ -88,10 +65,11 @@ async def ingest_hae(
     background: BackgroundTasks,
     session: Annotated[Session, Depends(get_session)],
 ) -> dict[str, Any]:
-    raw = await _read_limited(request, get_settings().ingest_max_bytes)
+    raw = await read_limited(request, get_settings().ingest_max_bytes)
     try:
-        body = json.loads(raw, parse_constant=_reject_constant)
-    except ValueError:  # includes JSONDecodeError and UnicodeDecodeError
+        # Off the event loop: parsing up to 10 MB is CPU-bound.
+        body = await run_in_threadpool(json.loads, raw, parse_constant=_reject_constant)
+    except (ValueError, RecursionError):  # JSONDecodeError, UnicodeDecodeError, deep nesting
         raise _bad_request("invalid JSON") from None
     if not isinstance(body, dict):
         raise _bad_request("JSON object expected")

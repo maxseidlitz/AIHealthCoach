@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     anthropic_api_key: SecretStr | None = None
 
     # Ingest: maximum accepted request body size in bytes (larger bodies → 413)
-    ingest_max_bytes: int = 20_000_000
+    ingest_max_bytes: int = 10_000_000
 
     # LLM models
     coach_model: str = "claude-sonnet-5-5"

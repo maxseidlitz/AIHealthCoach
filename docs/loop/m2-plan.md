@@ -27,7 +27,7 @@ Grundlage zum HAE-Format: `docs/research/hae-format.md` (mit Quellen). Fixtures:
 - Workouts v2: `id` → `source_id`; v1 ohne `id` → `name|start|end`. `duration` in Sekunden → Minuten.
 - `source_id` für Samples: `sha256("hae|name|date_utc|source")`. Upsert mit Wert-Update (`ON CONFLICT (source, source_id) DO UPDATE`), damit wiederholte Sendungen von HAE Werte korrigieren.
 - `source` in der DB = `"hae"`; die Geräte-Quelle aus der Payload fließt nur in den Key ein.
-- Endpoint: Body-Limit `INGEST_MAX_BYTES` (Default 20 MB) → 413; Bearer `INGEST_TOKEN` per `hmac.compare_digest` → 401; fehlt `INGEST_TOKEN` in der Konfiguration → 503 (nie offen). Roh in `raw_payloads` speichern, `202 {"status":"accepted","id":…}`, Verarbeitung per FastAPI-BackgroundTask in eigener Session. Ungültiges JSON → 400.
+- Endpoint: Body-Limit `INGEST_MAX_BYTES` (Default 10 MB) → 413; Bearer `INGEST_TOKEN` per `hmac.compare_digest` → 401; fehlt `INGEST_TOKEN` in der Konfiguration → 503 (nie offen). Roh in `raw_payloads` speichern, `202 {"status":"accepted","id":…}`, Verarbeitung per FastAPI-BackgroundTask in eigener Session. Ungültiges JSON → 400.
 - Nach der Verarbeitung `recompute_days` für alle berührten lokalen Tage.
 - `purge_raw_payloads(session, now, days=30)` als Funktion (Scheduler kommt in M6).
 - Quellenübergreifende Dubletten HAE ↔ iOS (§7.2) kommen mit M7, wenn die iOS-Quelle existiert.
@@ -36,7 +36,7 @@ Grundlage zum HAE-Format: `docs/research/hae-format.md` (mit Quellen). Fixtures:
 
 **CalDAV (`app/ingest/caldav_sync.py`):** `sync_calendars(session, client_factory, now)` lädt Events heute −60 bis +14 Tage aus den Kalendern in `CALDAV_CALENDARS` (leer = alle), mit Expansion von Serienterminen (`recurrence_id` = RECURRENCE-ID bzw. Instanzbeginn in UTC ISO), Upsert über `(uid, recurrence_id)`, löscht im Fenster nicht mehr vorhandene Events desselben Kalenders. Ganztägige Events → `all_day=True`. Zeitzonen aus VTIMEZONE bzw. floating = Europe/Berlin. Danach `recompute_days` für betroffene Tage. Quelle zu Bibliothek/RFC im Code verlinken. Scheduler-Anbindung (alle 15 min) in M6.
 
-**Neue Settings:** `ingest_max_bytes: int = 20_000_000`.
+**Neue Settings:** `ingest_max_bytes: int = 10_000_000`.
 **Neue Abhängigkeiten:** `caldav`, `icalendar` (gepinnt); dev: `radicale` für den Mock-Server.
 
 ## Arbeitspakete

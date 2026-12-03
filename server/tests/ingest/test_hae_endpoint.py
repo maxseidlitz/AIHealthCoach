@@ -209,8 +209,8 @@ def test_body_exactly_at_limit_is_accepted(
     assert _count(session, RawPayload) == 1
 
 
-def test_default_max_bytes_is_20_mb() -> None:
-    assert get_settings().ingest_max_bytes == 20_000_000
+def test_default_max_bytes_is_10_mb() -> None:
+    assert get_settings().ingest_max_bytes == 10_000_000
 
 
 # --- raw payload survives failed processing -------------------------------------------
@@ -262,3 +262,13 @@ def test_raw_payload_stored_even_if_processing_fails(
     [raw] = list(session.scalars(select(RawPayload)))
     assert raw.body == payload
     assert _count(session, Sample) == 0
+
+
+def test_deeply_nested_json_is_400(client: TestClient, session: Session, token: str) -> None:
+    depth = 100_000
+    body = b"[" * depth + b"]" * depth
+
+    r = client.post(URL, content=body, headers={**AUTH, "Content-Type": "application/json"})
+
+    assert r.status_code == 400
+    assert _count(session, RawPayload) == 0
