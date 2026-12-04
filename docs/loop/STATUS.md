@@ -27,6 +27,7 @@ M0–M3 gemergt (main). M4: PR offen. Danach Pause (S5), bis Max merged.
 - M5: /api/* nutzt in M4 Bearer API_TOKEN (app/api/auth.py) – durch Session-Cookie-Login ergänzen; Bestätigungsdialog für „Chat löschen“.
 - M6: Wirkung von request_health_check (Push) neu bewerten (Prompt-Injection via Kalendertitel möglich, Schaden begrenzt).
 - M6: missing_measurement feuert täglich, solange ein überfälliger Check open ist – expire_checks muss Checks auf expired setzen.
+- M6: Vor dem Push-Versand den Endpoint-Host der Subscription gegen eine Allowlist bekannter Push-Dienste prüfen (z. B. FCM, Mozilla autopush, Apple web.push.apple.com), private/Loopback/Link-Local-Adressen blockieren, keine Redirects folgen, Timeout setzen (SSRF-Schutz; Subscribe validiert nur Schema/Userinfo).
 - M8: GitHub Actions auf Commit-SHAs pinnen.
 - M6/M8: raw_payloads processed_at/Status-Marker; Schritte-Dedupe HAE↔iOS (M7); nach HAE-Einrichtung echte Payload per scripts/check_hae_payload.py prüfen (C8, source-Stabilität).
 
