@@ -21,7 +21,8 @@ mimetypes.add_type("application/manifest+json", ".webmanifest")
 RESERVED_PREFIXES = frozenset({"api", "mcp", "ingest", "health"})
 CSP = (
     "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
-    "connect-src 'self'; frame-ancestors 'none'"
+    "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; "
+    "form-action 'self'"
 )
 NO_CACHE = "no-cache"
 IMMUTABLE = "public, max-age=31536000, immutable"
@@ -29,6 +30,7 @@ SHORT_CACHE = "public, max-age=3600"
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
+    "X-Frame-Options": "DENY",  # applied to every response by the middleware in app.main
 }
 
 

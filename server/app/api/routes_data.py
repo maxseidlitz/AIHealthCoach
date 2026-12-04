@@ -62,9 +62,14 @@ class PushKeys(BaseModel):
     auth: str = Field(min_length=1, max_length=KEY_MAX)
 
 
+# https, no userinfo ("@") and no whitespace in the host part.
+PUSH_ENDPOINT_PATTERN = r"^https://[^\s/@]+(/\S*)?$"
+MAX_PUSH_SUBSCRIPTIONS = 20
+
+
 class PushSubscribeIn(BaseModel):
     # Browsers add ``expirationTime``; unknown fields are ignored.
-    endpoint: str = Field(min_length=9, max_length=ENDPOINT_MAX, pattern=r"^https://\S+$")
+    endpoint: str = Field(min_length=9, max_length=ENDPOINT_MAX, pattern=PUSH_ENDPOINT_PATTERN)
     keys: PushKeys
 
 
@@ -202,6 +207,11 @@ async def subscribe_push(
     keys = {"p256dh": body.keys.p256dh, "auth": body.keys.auth}
     row = session.get(PushSubscription, body.endpoint)
     if row is None:
+        count = session.scalar(select(func.count()).select_from(PushSubscription)) or 0
+        if count >= MAX_PUSH_SUBSCRIPTIONS:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail="too many push subscriptions"
+            )
         session.add(PushSubscription(endpoint=body.endpoint, keys=keys))
     else:
         row.keys = keys

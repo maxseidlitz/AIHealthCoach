@@ -114,6 +114,11 @@ def test_subscribe_multiple_devices(empty_api: TestClient, session: Session) -> 
         "javascript:alert(1)",
         "file:///etc/passwd",
         "push.example.invalid/x",
+        "https://user:pw@push.example.invalid/x",
+        "https://user@push.example.invalid/x",
+        "https://push.example.invalid /x",
+        "https://push.example.invalid/a b",
+        "https://",
         "",
     ],
 )
@@ -189,3 +194,16 @@ def test_subscription_data_not_logged(
     assert KEYS["p256dh"] not in caplog.text
     assert KEYS["auth"] not in caplog.text
     assert "abc123" not in caplog.text  # the endpoint is a capability URL
+
+
+def test_subscribe_limit_of_20_devices(empty_api: TestClient, session: Session) -> None:
+    for n in range(20):
+        assert _subscribe(empty_api, f"https://push.example.invalid/d{n}").status_code == 204
+    assert _subscribe(empty_api, "https://push.example.invalid/d20").status_code == 409
+    assert len(_rows(session)) == 20
+    # Re-subscribing an existing endpoint (key rotation) is still allowed at the limit.
+    new_keys = {"p256dh": KEYS["auth"], "auth": KEYS["p256dh"]}
+    assert _subscribe(empty_api, "https://push.example.invalid/d3", keys=new_keys).status_code == 204
+    # Unsubscribing frees a slot.
+    assert _unsubscribe(empty_api, "https://push.example.invalid/d0").status_code == 204
+    assert _subscribe(empty_api, "https://push.example.invalid/d20").status_code == 204

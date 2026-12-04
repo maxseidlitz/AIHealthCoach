@@ -4,7 +4,7 @@ Contract: setting ``web_dist_dir`` (env ``WEB_DIST_DIR``, default ``/app/web``, 
 do not serve). ``/`` and unknown paths outside ``/api``, ``/mcp``, ``/ingest``, ``/health`` ->
 ``index.html`` (SPA fallback); ``/assets/*`` long cache; ``index.html`` and ``sw.js`` ``no-cache``.
 Headers: ``Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'
-'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'``, ``X-Content-Type-Options: nosniff``,
+'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'``, ``X-Content-Type-Options: nosniff``,
 ``Referrer-Policy: no-referrer``.
 
 The dist directory is a synthetic tmp directory. Because the mount may be created at import
@@ -40,7 +40,8 @@ OUTSIDE_SECRET = "OUTSIDE-SECRET-MARKER-4711"  # noqa: S105
 SIBLING_SECRET = "SIBLING-SECRET-MARKER-0815"  # noqa: S105
 CSP = (
     "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
-    "connect-src 'self'; frame-ancestors 'none'"
+    "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; "
+    "form-action 'self'"
 )
 
 MakeClient = Callable[[str | None], TestClient]
@@ -110,6 +111,7 @@ def _assert_security_headers(resp: Any) -> None:
     assert headers["content-security-policy"] == CSP
     assert headers["x-content-type-options"] == "nosniff"
     assert headers["referrer-policy"] == "no-referrer"
+    assert headers["x-frame-options"] == "DENY"
 
 
 def _max_age(cache_control: str) -> int:
@@ -323,3 +325,8 @@ def test_api_works_without_static(make_client: MakeClient) -> None:
     c = make_client(None)
     assert c.get("/api/overview", headers=BEARER).status_code == 200
     assert c.get("/health").json() == {"status": "ok", "db": "ok"}
+
+
+def test_x_frame_options_on_api_and_health_responses(web: TestClient) -> None:
+    assert web.get("/health").headers["x-frame-options"] == "DENY"
+    assert web.get("/api/session").headers["x-frame-options"] == "DENY"  # 401 answer, too
