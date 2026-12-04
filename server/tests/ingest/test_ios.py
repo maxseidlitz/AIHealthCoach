@@ -258,7 +258,7 @@ _SCHEMA_VIOLATIONS: dict[str, dict[str, Any]] = {
             sample("steps", f"u-{i}", at(3) + timedelta(seconds=i), 1, "count") for i in range(5001)
         ]
     ),
-    "5001 sleep sessions": ios_payload(sleeps=[_valid_sleep(uuid=f"s-{i}") for i in range(5001)]),
+    "501 sleep sessions": ios_payload(sleeps=[_valid_sleep(uuid=f"s-{i}") for i in range(501)]),
     "5001 workouts": ios_payload(workouts=[_valid_workout(uuid=f"w-{i}") for i in range(5001)]),
     "5001 deleted": ios_payload(deleted=[f"d-{i}" for i in range(5001)]),
 }

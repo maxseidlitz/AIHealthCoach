@@ -457,3 +457,60 @@ def test_hae_resend_with_grown_values_keeps_non_overlapping_row_updated(
     day = summary(session, DAY)
     assert day is not None
     assert day.steps == 1150
+
+
+# --- interval length caps (ios.py MAX_*_SPAN) ------------------------------------------
+
+
+def test_overlong_ios_interval_is_dropped_and_does_not_delete_hae_rows(
+    client: TestClient, session: Session
+) -> None:
+    assert post_hae(client, hae_steps_payload((at(10), 100))).status_code == 202
+    huge = sample("steps", "ios-huge", aware(datetime(2000, 1, 1)), 1, "count", at(23, 59))
+
+    assert post_ios(client, ios_payload(samples=[huge])).status_code == 202
+
+    assert rows(session, Sample, "ios") == []
+    assert len(rows(session, Sample, "hae")) == 1
+
+
+@pytest.mark.parametrize(
+    ("span", "kept"),
+    [(timedelta(hours=24), True), (timedelta(hours=24, seconds=1), False)],
+)
+def test_sample_span_limit_is_24h(
+    client: TestClient, session: Session, span: timedelta, kept: bool
+) -> None:
+    start = at(0)
+    body = ios_payload(samples=[steps("u-span", start, start + span, 10)])
+
+    assert post_ios(client, body).status_code == 202
+    assert len(rows(session, Sample, "ios")) == (1 if kept else 0)
+
+
+@pytest.mark.parametrize(
+    ("span", "kept"),
+    [(timedelta(hours=24), True), (timedelta(hours=24, seconds=1), False)],
+)
+def test_sleep_span_limit_is_24h(
+    client: TestClient, session: Session, span: timedelta, kept: bool
+) -> None:
+    start = at(0)
+    body = ios_payload(sleeps=[sleep_session("s-span", start, start + span)])
+
+    assert post_ios(client, body).status_code == 202
+    assert len(rows(session, SleepSession, "ios")) == (1 if kept else 0)
+
+
+@pytest.mark.parametrize(
+    ("span", "kept"),
+    [(timedelta(hours=48), True), (timedelta(hours=48, seconds=1), False)],
+)
+def test_workout_span_limit_is_48h(
+    client: TestClient, session: Session, span: timedelta, kept: bool
+) -> None:
+    start = at(0)
+    body = ios_payload(workouts=[workout("w-span", "Hiking", start, start + span)])
+
+    assert post_ios(client, body).status_code == 202
+    assert len(rows(session, Workout, "ios")) == (1 if kept else 0)

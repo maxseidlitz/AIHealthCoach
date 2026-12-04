@@ -220,8 +220,8 @@ def rows(session: Session, model: type[Base], source: str | None = None) -> list
     session.expire_all()
     stmt = select(model)
     if source is not None:
-        stmt = stmt.where(model.source == source)  # type: ignore[attr-defined]
-    return list(session.scalars(stmt.order_by(model.id)))  # type: ignore[attr-defined]
+        stmt = stmt.where(model.__table__.c.source == source)
+    return list(session.scalars(stmt.order_by(model.__table__.c.id)))
 
 
 def summary(session: Session, day: date) -> DailySummary | None:

@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping, Sequence
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo
 
@@ -60,7 +60,13 @@ logger = logging.getLogger(__name__)
 
 SOURCE = IOS_SOURCE
 SCHEMA_VERSION = 1
-MAX_ITEMS = 5000  # per list
+MAX_ITEMS = 5000  # samples / workouts / deleted per request
+MAX_SLEEP_ITEMS = 500  # sleep sessions per request (overlap check is pairwise)
+# Interval length caps: longer rows are dropped, so a bogus huge interval cannot supersede
+# (delete) HAE rows (ADR 0006). Sleep sessions: HealthKit nights, well below 24 h.
+MAX_SAMPLE_SPAN = timedelta(hours=24)
+MAX_SLEEP_SPAN = timedelta(hours=24)
+MAX_WORKOUT_SPAN = timedelta(hours=48)
 
 
 def _require_str(value: Any) -> Any:
@@ -116,7 +122,7 @@ class IosPayload(BaseModel):
     schema_version: Literal[1]
     device: Annotated[str, Field(max_length=64)] | None = None
     samples: Annotated[list[IosSample], Field(max_length=MAX_ITEMS)] = []
-    sleep: Annotated[list[IosSleep], Field(max_length=MAX_ITEMS)] = []
+    sleep: Annotated[list[IosSleep], Field(max_length=MAX_SLEEP_ITEMS)] = []
     workouts: Annotated[list[IosWorkout], Field(max_length=MAX_ITEMS)] = []
     deleted: Annotated[list[Uuid], Field(max_length=MAX_ITEMS)] = []
 
@@ -141,12 +147,12 @@ class ParsedIos:
         self.sleep_sessions: list[dict[str, Any]] = []
         self.workouts: list[dict[str, Any]] = []
         self.skipped = 0
-        self.rejected_units: set[tuple[str, str]] = set()
+        self.rejected_units: set[str] = set()  # metric types only (validated literals)
 
 
-def _valid_interval(start: datetime, end: datetime) -> bool:
-    """``end >= start`` and both inside the HAE plausibility window (2000 … now + 2 days)."""
-    return end >= start and is_plausible_time(start) and is_plausible_time(end)
+def _valid_interval(start: datetime, end: datetime, max_span: timedelta) -> bool:
+    """``0 <= end - start <= max_span`` and both inside the HAE plausibility window."""
+    return start <= end <= start + max_span and is_plausible_time(start) and is_plausible_time(end)
 
 
 def parse_ios(payload: IosPayload, excluded: frozenset[str] = frozenset()) -> ParsedIos:
@@ -155,12 +161,12 @@ def parse_ios(payload: IosPayload, excluded: frozenset[str] = frozenset()) -> Pa
     for sample in payload.samples:
         if sample.uuid in excluded:
             continue
-        if not _valid_interval(sample.start, sample.end):
+        if not _valid_interval(sample.start, sample.end, MAX_SAMPLE_SPAN):
             out.skipped += 1
             continue
         rule = UNIT_RULES[sample.type].get(norm_unit(sample.unit))
         if rule is None:
-            out.rejected_units.add((sample.type, sample.unit[:32]))
+            out.rejected_units.add(sample.type)
             out.skipped += 1
             continue
         unit, factor = rule
@@ -178,7 +184,7 @@ def parse_ios(payload: IosPayload, excluded: frozenset[str] = frozenset()) -> Pa
     for sleep in payload.sleep:
         if sleep.uuid in excluded:
             continue
-        if not _valid_interval(sleep.start, sleep.end):
+        if not _valid_interval(sleep.start, sleep.end, MAX_SLEEP_SPAN):
             out.skipped += 1
             continue
         out.sleep_sessions.append(
@@ -197,7 +203,7 @@ def parse_ios(payload: IosPayload, excluded: frozenset[str] = frozenset()) -> Pa
     for workout in payload.workouts:
         if workout.uuid in excluded:
             continue
-        if not _valid_interval(workout.start, workout.end):
+        if not _valid_interval(workout.start, workout.end, MAX_WORKOUT_SPAN):
             out.skipped += 1
             continue
         out.workouts.append(
@@ -242,8 +248,9 @@ def import_ios_payload(session: Session, payload: IosPayload) -> set[date]:
     """
     tz = ZoneInfo(get_settings().timezone)
     parsed = parse_ios(payload, frozenset(payload.deleted))
-    for name, unit in sorted(parsed.rejected_units):
-        logger.warning("ios: unexpected unit for %s: %s (rows dropped)", name, unit)
+    for name in sorted(parsed.rejected_units):
+        # Client-supplied unit strings are not logged (log injection); the type is a literal.
+        logger.warning("ios: unexpected unit for %s (rows dropped)", name)
 
     samples = dedupe_rows(parsed.samples)
     sleeps = dedupe_rows(parsed.sleep_sessions)

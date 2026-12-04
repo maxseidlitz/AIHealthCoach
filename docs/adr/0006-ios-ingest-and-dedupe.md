@@ -24,3 +24,8 @@ Die Regeln liegen in `app/ingest/dedupe.py` und werden von `hae.py` und `ios.py`
 - Grobe HAE-Buckets (z. B. Tagessumme Schritte als ein Punkt) überlappen iOS-Samples nur im ±60-s-Fenster um ihren Zeitstempel: Liegt der Punkt zufällig außerhalb aller iOS-Intervalle, bleibt er stehen und Schritte können doppelt zählen. Empfehlung: HAE für Schritte/Energie auf feine Intervalle stellen oder nach dem iOS-Start deaktivieren.
 - Ein Teilüberlapp zwischen Sleep-Sessions ≤ 50 % lässt beide Sessions bestehen.
 - Löschung ist an Importzeitpunkte gebunden: iOS-Daten, die vor dem HAE-Import fehlten und später nachkommen, ersetzen HAE erst beim iOS-Import.
+
+## Schutz vor Überlängen und Limits
+- iOS-Zeilen mit unplausibler Dauer werden verworfen (gezählt): Samples und Schlaf > 24 h, Workouts > 48 h. Ein falsches Riesenintervall (z. B. 2000 … heute) könnte sonst alle HAE-Zeilen verdrängen und löschen. Nur Zeilen innerhalb der Grenzen verdrängen HAE-Zeilen.
+- Listenlimits je Request: `samples`, `workouts`, `deleted` ≤ 5000, `sleep` ≤ 500 (Schlaf wird per Bisect über Startzeit vorgefiltert, die 24-h-Grenze begrenzt den Kandidatenbereich).
+- Client-Strings (`unit` u. Ä.) werden nicht geloggt (Log-Injection); es gibt nur Zähler und den Typ-Literal.

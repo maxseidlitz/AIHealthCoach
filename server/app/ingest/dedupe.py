@@ -38,6 +38,8 @@ IOS_SOURCE = "ios"
 SAMPLE_TOLERANCE = timedelta(seconds=60)
 SLEEP_MIN_OVERLAP = 0.5  # fraction of the shorter session
 WORKOUT_START_TOLERANCE = timedelta(minutes=5)
+# Upper bound of an iOS sleep interval (enforced by ios.py); keep in sync with MAX_SLEEP_SPAN there.
+MAX_SLEEP_SPAN = timedelta(hours=24)
 _CHUNK = 500
 
 Interval = tuple[datetime, datetime]
@@ -70,6 +72,21 @@ def sleep_overlaps(a: Interval, b: Interval) -> bool:
     if shorter <= 0:
         return overlap >= 0
     return overlap > SLEEP_MIN_OVERLAP * shorter
+
+
+class SleepIndex:
+    """Sleep intervals sorted by start. Every indexed interval is at most ``max_span`` long, so
+    candidates for ``[s, e]`` start within ``[s - max_span, e]`` (bisect, no full scan)."""
+
+    def __init__(self, intervals: Iterable[Interval], max_span: timedelta) -> None:
+        self._items = sorted(intervals)
+        self._starts = [s for s, _ in self._items]
+        self._span = max_span
+
+    def overlaps(self, interval: Interval) -> bool:
+        left = bisect_left(self._starts, interval[0] - self._span)
+        right = bisect_right(self._starts, interval[1])
+        return any(sleep_overlaps(interval, other) for other in self._items[left:right])
 
 
 def workouts_match(a_type: str, a_start: datetime, b_type: str, b_start: datetime) -> bool:
@@ -158,12 +175,11 @@ def drop_superseded_rows(
 
     if sleeps:
         lo, hi = _bounds(sleeps, timedelta(0))
-        stored = [(s, e) for _, s, e in _sleep_intervals(session, IOS_SOURCE, lo, hi)]
-        kept_sleeps = [
-            r
-            for r in sleeps
-            if not any(sleep_overlaps((r["start"], r["end"]), ios) for ios in stored)
-        ]
+        stored_index = SleepIndex(
+            ((s, e) for _, s, e in _sleep_intervals(session, IOS_SOURCE, lo, hi)),
+            MAX_SLEEP_SPAN,
+        )
+        kept_sleeps = [r for r in sleeps if not stored_index.overlaps((r["start"], r["end"]))]
 
     if workouts:
         lo = min(r["start"] for r in workouts) - WORKOUT_START_TOLERANCE
@@ -215,9 +231,9 @@ def find_superseded_hae_rows(
 
     if sleeps:
         lo, hi = _bounds(sleeps, timedelta(0))
-        incoming = [(r["start"], r["end"]) for r in sleeps]
+        incoming = SleepIndex(((r["start"], r["end"]) for r in sleeps), MAX_SLEEP_SPAN)
         for sid, s, e in _sleep_intervals(session, HAE_SOURCE, lo, hi):
-            if any(sleep_overlaps((s, e), ios) for ios in incoming):
+            if incoming.overlaps((s, e)):
                 sleep_ids.append(sid)
                 days.add(local_day(e, tz))
 
