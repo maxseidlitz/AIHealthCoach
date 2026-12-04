@@ -47,6 +47,16 @@ describe("api client", () => {
     expect(init.headers).toMatchObject({ "Content-Type": "application/json" });
   });
 
+  it("sends the confirmation phrase with DELETE /api/data and the CSRF header", async () => {
+    const f = mockFetch(json({ deleted: {}, kept: [] }));
+    await api.deleteAllData();
+    const [path, init] = f.mock.calls[0] as [string, RequestInit];
+    expect(path).toBe("/api/data");
+    expect(init.method).toBe("DELETE");
+    expect(init.body).toBe('{"confirm":"DELETE ALL DATA"}');
+    expect(init.headers).toMatchObject({ "X-Requested-With": "baseline" });
+  });
+
   it("returns undefined for 204", async () => {
     mockFetch(new Response(null, { status: 204 }));
     await expect(api.logout()).resolves.toBeUndefined();

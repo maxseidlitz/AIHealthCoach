@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../api";
 import { ErrorBox, Loading } from "../components/Common";
-import { Confirm } from "../components/Overlay";
+import { Confirm, Dialog } from "../components/Overlay";
+import { DELETE_PHRASE, EXPORT_URL, deleteError, isDeleteConfirmed } from "../deletion";
 import { errorMessage } from "../errors";
 import { fmtDateTime, fmtNum } from "../format";
 import { useAsync, type ChatState } from "../hooks";
@@ -182,11 +183,47 @@ function PushCard(): ReactNode {
   );
 }
 
+/** Dialog that asks for the exact phrase before everything is deleted (ADR 0007). */
+function DeleteAllDialog({ onDone, onClose }: { onDone: () => void; onClose: () => void }): ReactNode {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const run = async (): Promise<void> => {
+    if (!isDeleteConfirmed(text)) return;
+    setBusy(true);
+    setErr("");
+    try {
+      await api.deleteAllData();
+      onDone();
+    } catch (e) {
+      setErr(deleteError(e));
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog titleId="delT" onClose={onClose}>
+      <h1 id="delT" style={{ fontSize: 22 }}>Alle Daten löschen?</h1>
+      <div style={{ fontSize: 14, color: "var(--mut)" }}>
+        Alle Gesundheitsdaten, Check-ins, Pläne, Chat, Insights und das Coach-Gedächtnis werden unwiderruflich gelöscht.
+        Einstellungen und Push-Abos bleiben. Tippe zur Bestätigung <b>{DELETE_PHRASE}</b> ein.
+      </div>
+      <input id="delConfirm" aria-label="Bestätigung" autoComplete="off" autoCapitalize="characters" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} />
+      {err && <div className="err" role="alert">{err}</div>}
+      <div className="row" style={{ justifyContent: "center", flexWrap: "wrap" }}>
+        <button className="btn danger" id="delGo" disabled={busy || !isDeleteConfirmed(text)} onClick={() => void run()}>Endgültig löschen</button>
+        <button className="btn gl" onClick={onClose}>Abbrechen</button>
+      </div>
+    </Dialog>
+  );
+}
+
 export function Daten({ chat, onLogout }: { chat: ChatState; onLogout: () => void }): ReactNode {
   const settings = useAsync(() => api.settings());
   const memory = useAsync(() => api.memory());
   const status = useAsync(() => api.status());
   const [confirm, setConfirm] = useState(false);
+  const [wipe, setWipe] = useState(false);
+  const [wiped, setWiped] = useState(false);
 
   if (settings.error && !settings.data) return <ErrorBox error={settings.error} onRetry={settings.reload} />;
   if (!settings.data) return <Loading />;
@@ -245,6 +282,37 @@ export function Daten({ chat, onLogout }: { chat: ChatState; onLogout: () => voi
           <button className="btn gl" id="logout" onClick={onLogout}>Abmelden</button>
         </div>
       </section>
+
+      <section className="g card" id="export">
+        <h2>Export</h2>
+        <div className="lbl">Alle deine Daten als ZIP mit einer JSON-Datei je Tabelle (ohne Push-Schlüssel und Rohdaten-Bodies).</div>
+        <div className="row">
+          <a className="btn gl" id="exportBtn" href={EXPORT_URL} download style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }}>Daten exportieren</a>
+        </div>
+      </section>
+
+      <section className="g card danger-zone" id="danger">
+        <h2>Gefahrenbereich</h2>
+        <div className="lbl">Löscht alle Daten auf dem Server. Exportiere sie vorher, wenn du sie behalten willst.</div>
+        {wiped && <div className="ok" role="status">Alle Daten gelöscht.</div>}
+        <div className="row">
+          <button className="btn danger" id="wipeBtn" onClick={() => setWipe(true)}>Alle Daten löschen</button>
+        </div>
+      </section>
+
+      {wipe && (
+        <DeleteAllDialog
+          onClose={() => setWipe(false)}
+          onDone={() => {
+            setWipe(false);
+            setWiped(true);
+            settings.reload();
+            memory.reload();
+            status.reload();
+            void chat.reloadHistory();
+          }}
+        />
+      )}
 
       {confirm && (
         <Confirm

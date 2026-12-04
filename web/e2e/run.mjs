@@ -14,7 +14,7 @@
 //      set E2E_APP_PASSWORD_HASH to skip) and starts uvicorn with APP_PASSWORD_HASH, SESSION_SECRET,
 //      DEMO_MODE=true, COOKIE_INSECURE=true (plain http), WEB_DIST_DIR=web/dist. No ANTHROPIC_API_KEY and no API_TOKEN are needed: the
 //      coach is expected to answer 503 ("nicht konfiguriert"). With E2E_EXPECT_COACH=1 a real answer is expected.
-//   3. Drives Chromium through login, Heute, Trends, Coach, Pläne, Daten, health-check overlay, logout.
+//   3. Drives Chromium through login, Heute, Trends, Coach, Pläne, Daten, health-check overlay, export, delete-all, logout.
 //   Screenshots go to $E2E_OUT (default: <os tmpdir>/baseline-e2e). Exit code 1 on any failed step.
 //
 // Env: E2E_PORT (default 18765), E2E_PASSWORD (default generated), E2E_APP_PASSWORD_HASH, E2E_EXPECT_COACH.
@@ -256,6 +256,38 @@ try {
       await page.waitForFunction((k) => document.querySelectorAll("[data-memdel]").length === k - 1, n);
     }
     await snap("08-daten");
+  });
+
+  await step("daten: export download, delete-all dialog needs the exact phrase", async () => {
+    await tab("daten");
+    await page.waitForSelector("#exportBtn");
+    // Same-origin fetch with the session cookie, as the download link does.
+    const exp = await page.evaluate(async () => {
+      const r = await fetch("/api/export", { credentials: "same-origin" });
+      const b = new Uint8Array(await r.arrayBuffer());
+      return { status: r.status, type: r.headers.get("content-type"), magic: String.fromCharCode(b[0], b[1]) };
+    });
+    assert(exp.status === 200 && exp.type === "application/zip" && exp.magic === "PK", "export zip " + JSON.stringify(exp));
+    await page.click("#wipeBtn");
+    await page.waitForSelector('[role="dialog"]');
+    await page.keyboard.press("Escape");
+    await page.waitForSelector('[role="dialog"]', { state: "detached" });
+    await page.click("#wipeBtn");
+    assert(await page.isDisabled("#delGo"), "delete must be disabled without the phrase");
+    await page.fill("#delConfirm", "delete all data");
+    assert(await page.isDisabled("#delGo"), "phrase is case-sensitive");
+    await snap("09-delete-dialog");
+    await page.fill("#delConfirm", "DELETE ALL DATA");
+    await page.click("#delGo");
+    await page.waitForSelector('[role="dialog"]', { state: "detached" });
+    await page.waitForSelector("text=Alle Daten gelöscht.");
+    const left = await page.evaluate(async () => {
+      const r = await fetch("/api/plan", { credentials: "same-origin" });
+      return (await r.json()).length;
+    });
+    assert(left === 0, "plan items must be gone, got " + left);
+    assert((await page.isChecked("#share")) !== undefined, "settings card still rendered");
+    await snap("10-deleted");
   });
 
   await step("auth: 401 returns to login, logout works", async () => {
