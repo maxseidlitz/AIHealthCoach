@@ -2,7 +2,9 @@
 
 Contract: ``GET /api/push/public-key`` -> ``{key}`` (503 if VAPID is not configured);
 ``POST /api/push/subscribe {endpoint, keys:{p256dh, auth}}`` -> 204 (upsert; endpoint must be
-https, <= 1024 chars); ``DELETE /api/push/subscribe {endpoint}`` -> 204. Sending is M6. The
+https, <= 1024 chars); ``DELETE /api/push/subscribe {endpoint}`` -> 204. M6 F9 adds
+``POST /api/push/test`` -> 200 ``{sent_webpush, sent_ntfy, suppressed_quiet}`` (quiet hours are NOT
+bypassed; cooldown 10 s -> 429; same auth/CSRF rules as the other routes, plan "API/UI"). The
 Web Push format (https://www.rfc-editor.org/rfc/rfc8030, PushSubscription JSON of the Push API
 https://w3c.github.io/push-api/#pushsubscription-interface) uses base64url ``p256dh``/``auth``.
 All endpoints/keys here are synthetic.
@@ -11,7 +13,9 @@ All endpoints/keys here are synthetic.
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -19,7 +23,25 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.db.models import PushSubscription
+from app.db.models import PushSubscription, Setting
+from tests.api.conftest import BEARER, CSRF, cookie_header, login_token
+from tests.notify.helpers import (
+    FCM,
+    NTFY_TOKEN,
+    NTFY_TOPIC,
+    FakeHttp,
+    FakePush,
+    add_subscription,
+    configure_ntfy,
+    configure_vapid,
+    install_dns,
+    install_fake_http,
+    install_fake_push,
+    quiet_http_loggers,
+)
+from tests.notify.helpers import (
+    KEYS as NOTIFY_KEYS,
+)
 
 ENDPOINT = "https://push.example.invalid/send/abc123"
 KEYS = {"p256dh": "BPsyntheticP256dhKeyForTestsOnly-0123456789", "auth": "syntheticAuthSecret01"}
@@ -209,3 +231,151 @@ def test_subscribe_limit_of_20_devices(empty_api: TestClient, session: Session) 
     # Unsubscribing frees a slot.
     assert _unsubscribe(empty_api, "https://push.example.invalid/d0").status_code == 204
     assert _subscribe(empty_api, "https://push.example.invalid/d20").status_code == 204
+
+
+# --- POST /api/push/test (M6 F9) ------------------------------------------------------------------
+
+BERLIN = ZoneInfo("Europe/Berlin")
+
+
+def _window(session: Session, containing_now: bool) -> None:
+    """Store a quiet-hours window that does (not) contain the current local time (+-1 h margin)."""
+    now = datetime.now(BERLIN)
+    if containing_now:
+        start, end = now - timedelta(hours=1), now + timedelta(hours=1)
+    else:
+        start, end = now + timedelta(hours=2), now + timedelta(hours=3)
+    value = {"start": f"{start:%H:%M}", "end": f"{end:%H:%M}"}
+    session.merge(Setting(key="quiet_hours", value=value))
+    session.commit()
+
+
+@pytest.fixture
+def fakes(monkeypatch: pytest.MonkeyPatch) -> tuple[FakePush, FakeHttp]:
+    quiet_http_loggers()
+    install_dns(monkeypatch)
+    return install_fake_push(monkeypatch), install_fake_http(monkeypatch)
+
+
+@pytest.fixture
+def channels(
+    session: Session, monkeypatch: pytest.MonkeyPatch, fakes: tuple[FakePush, FakeHttp]
+) -> tuple[FakePush, FakeHttp]:
+    configure_vapid(monkeypatch)
+    configure_ntfy(monkeypatch)
+    add_subscription(session, FCM)
+    return fakes
+
+
+def _test_push(c: TestClient) -> Any:
+    return c.post("/api/push/test")
+
+
+def test_push_test_without_any_channel(
+    empty_api: TestClient, session: Session, fakes: tuple[FakePush, FakeHttp]
+) -> None:
+    _window(session, containing_now=False)
+    resp = _test_push(empty_api)
+    assert resp.status_code == 200
+    assert resp.json() == {"sent_webpush": 0, "sent_ntfy": 0, "suppressed_quiet": False}
+
+
+def test_push_test_sends_to_web_push_and_ntfy(
+    empty_api: TestClient, session: Session, channels: tuple[FakePush, FakeHttp]
+) -> None:
+    push, http = channels
+    _window(session, containing_now=False)
+    resp = _test_push(empty_api)
+    assert resp.status_code == 200
+    assert resp.json() == {"sent_webpush": 1, "sent_ntfy": 1, "suppressed_quiet": False}
+    (payload,) = push.payloads
+    assert set(payload) == {"title", "body", "url"}
+    assert payload["url"].startswith("/") and not payload["url"].startswith("//")
+    assert len(payload["title"]) <= 60 and len(payload["body"]) <= 160
+    (call,) = http.calls
+    assert call.url.endswith(f"/{NTFY_TOPIC}")
+    assert call.headers["authorization"] == f"Bearer {NTFY_TOKEN}"
+
+
+def test_push_test_does_not_bypass_quiet_hours(
+    empty_api: TestClient, session: Session, channels: tuple[FakePush, FakeHttp]
+) -> None:
+    push, http = channels
+    _window(session, containing_now=True)
+    resp = _test_push(empty_api)
+    assert resp.status_code == 200
+    assert resp.json() == {"sent_webpush": 0, "sent_ntfy": 0, "suppressed_quiet": True}
+    assert push.calls == []
+    assert http.calls == []
+
+
+def test_push_test_cooldown_10_seconds(
+    empty_api: TestClient, session: Session, channels: tuple[FakePush, FakeHttp]
+) -> None:
+    push, _http = channels
+    _window(session, containing_now=False)
+    assert _test_push(empty_api).status_code == 200
+    again = _test_push(empty_api)
+    assert again.status_code == 429
+    assert isinstance(again.json()["detail"], str)
+    assert len(push.calls) == 1  # the rejected call sent nothing
+
+
+def test_push_test_removes_a_gone_subscription(
+    empty_api: TestClient, session: Session, channels: tuple[FakePush, FakeHttp]
+) -> None:
+    push, _http = channels
+    _window(session, containing_now=False)
+    push.outcomes[FCM] = 410
+    resp = _test_push(empty_api)
+    assert resp.status_code == 200
+    assert resp.json()["sent_webpush"] == 0
+    assert _rows(session) == []
+
+
+def test_push_test_needs_authentication(app_client: TestClient) -> None:
+    assert _test_push(app_client).status_code == 401
+
+
+def test_push_test_with_cookie_needs_the_csrf_header(
+    app_client: TestClient, session: Session, fakes: tuple[FakePush, FakeHttp]
+) -> None:
+    _window(session, containing_now=False)
+    token = login_token(app_client)
+    assert app_client.post("/api/push/test", headers=cookie_header(token)).status_code == 403
+    resp = app_client.post("/api/push/test", headers={**cookie_header(token), **CSRF})
+    assert resp.status_code == 200
+
+
+def test_push_test_with_bearer_needs_no_csrf_header(
+    app_client: TestClient, session: Session, fakes: tuple[FakePush, FakeHttp]
+) -> None:
+    _window(session, containing_now=False)
+    assert app_client.post("/api/push/test", headers=BEARER).status_code == 200
+
+
+def test_push_test_is_recorded_in_the_agent_log_without_content(
+    empty_api: TestClient, session: Session, channels: tuple[FakePush, FakeHttp]
+) -> None:
+    _window(session, containing_now=False)
+    _test_push(empty_api)
+    log = empty_api.get("/api/status").json()["agent_log"]
+    assert log, "visible in the Daten screen"
+    blob = " ".join(f"{e['job']} {e['action']} {e['detail']}" for e in log)
+    for secret in ("SECRETPATH", NOTIFY_KEYS["auth"], NTFY_TOKEN, NTFY_TOPIC):
+        assert secret not in blob
+
+
+def test_push_test_logs_no_endpoints_keys_or_tokens(
+    empty_api: TestClient,
+    session: Session,
+    channels: tuple[FakePush, FakeHttp],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    _window(session, containing_now=False)
+    push, _http = channels
+    push.outcomes[FCM] = 500
+    _test_push(empty_api)
+    for secret in ("SECRETPATH", NOTIFY_KEYS["auth"], NOTIFY_KEYS["p256dh"], NTFY_TOKEN):
+        assert secret not in caplog.text

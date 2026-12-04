@@ -1,16 +1,16 @@
 """Routes of the "Daten" screen: settings, coach memory, status, Web Push subscription.
 
 Web Push subscription format: https://www.w3.org/TR/push-api/#pushsubscription-interface
-(``endpoint`` plus ``keys.p256dh`` / ``keys.auth``). Sending comes in M6.
+(``endpoint`` plus ``keys.p256dh`` / ``keys.auth``). Sending: ``app.notify``.
 """
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, status
-from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
@@ -29,9 +29,12 @@ from app.db.models import (
 )
 from app.db.session import get_session
 from app.ingest.hae import SOURCE as HAE_SOURCE
+from app.notify.dispatch import send_notification
+from app.notify.quiet import SETTING_KEY as QUIET_KEY
+from app.notify.quiet import parse_hhmm, quiet_hours_setting
 from app.tools.memory import RememberInput, remember
 from app.tools.registry import ToolError
-from app.tools.settings import flag_enabled, set_setting
+from app.tools.settings import flag_enabled, get_setting, set_setting
 
 router = APIRouter(prefix="/api", tags=["data"], dependencies=[Depends(require_api_auth)])
 
@@ -41,6 +44,24 @@ MEMORY_KEY_PATTERN = r"^[a-z0-9_]{1,64}$"
 AGENT_LOG_LIMIT = 12
 ENDPOINT_MAX = 1024
 KEY_MAX = 256
+PUSH_TEST_COOLDOWN = timedelta(seconds=10)
+PUSH_TEST_SETTING = "push_test_last"
+
+
+class QuietHoursIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    start: str
+    end: str
+
+    @model_validator(mode="after")
+    def _check(self) -> QuietHoursIn:
+        start, end = parse_hhmm(self.start), parse_hhmm(self.end)
+        if start is None or end is None:
+            raise ValueError("quiet hours must be HH:MM")
+        if start == end:
+            raise ValueError("start and end must differ")
+        return self
 
 
 class SettingsPatch(BaseModel):
@@ -49,6 +70,7 @@ class SettingsPatch(BaseModel):
     share_daily_data: StrictBool | None = None
     goal: str | None = Field(default=None, max_length=GOAL_MAX)
     demo_measure: StrictBool | None = None
+    quiet_hours: QuietHoursIn | None = None
 
 
 class MemoryIn(BaseModel):
@@ -83,6 +105,7 @@ def _settings_out(session: Session) -> dict[str, Any]:
         "share_daily_data": flag_enabled(session, "share_daily_data"),
         "goal": goal.value if goal else "",
         "demo_measure": flag_enabled(session, "demo_measure"),
+        "quiet_hours": quiet_hours_setting(session),
         "llm_daily_limit": daily_limit(session),
         "llm_calls_today": calls_today(session, datetime.now(UTC)),
     }
@@ -102,6 +125,10 @@ async def put_settings(
         set_setting(session, "share_daily_data", body.share_daily_data)
     if body.demo_measure is not None:
         set_setting(session, "demo_measure", body.demo_measure)
+    if body.quiet_hours is not None:
+        set_setting(
+            session, QUIET_KEY, {"start": body.quiet_hours.start, "end": body.quiet_hours.end}
+        )
     if body.goal is not None:
         goal = body.goal.strip()
         if goal:
@@ -227,3 +254,33 @@ async def unsubscribe_push(
     session.execute(delete(PushSubscription).where(PushSubscription.endpoint == body.endpoint))
     session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/push/test")
+def push_test(session: Annotated[Session, Depends(get_session)]) -> dict[str, Any]:
+    """Send a test notification to all channels; quiet hours are not bypassed."""
+    now = datetime.now(UTC)
+    last = get_setting(session, PUSH_TEST_SETTING, None)
+    try:
+        last_at = datetime.fromisoformat(last) if isinstance(last, str) else None
+    except ValueError:
+        last_at = None
+    if last_at is not None and last_at.tzinfo is not None and now - last_at < PUSH_TEST_COOLDOWN:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="push test cooldown"
+        )
+    set_setting(session, PUSH_TEST_SETTING, now.isoformat())
+    session.commit()
+    result = send_notification(
+        session,
+        title="Baseline",
+        body="Test-Benachrichtigung: Push funktioniert.",
+        url="/#daten",
+        now=now,
+        kind="test",
+    )
+    return {
+        "sent_webpush": result.sent_webpush,
+        "sent_ntfy": result.sent_ntfy,
+        "suppressed_quiet": result.suppressed_quiet,
+    }

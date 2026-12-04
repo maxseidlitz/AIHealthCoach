@@ -12,16 +12,19 @@ export function parseView(hash: string): View | null {
   return (VIEWS as readonly string[]).includes(h) ? (h as View) : null;
 }
 
+/** Calls onView on every hash change to a known view (e.g. a notification click while the app is open). */
+export function subscribeHash(onView: (v: View) => void): () => void {
+  const onHash = (): void => {
+    const v = parseView(location.hash);
+    if (v) onView(v);
+  };
+  window.addEventListener("hashchange", onHash);
+  return () => window.removeEventListener("hashchange", onHash);
+}
+
 export function useHashView(): [View, (v: View) => void] {
   const [view, setView] = useState<View>(() => parseView(location.hash) ?? "heute");
-  useEffect(() => {
-    const onHash = (): void => {
-      const v = parseView(location.hash);
-      if (v) setView(v);
-    };
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
-  }, []);
+  useEffect(() => subscribeHash(setView), []);
   const go = useCallback((v: View) => {
     if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);
     setView(v);

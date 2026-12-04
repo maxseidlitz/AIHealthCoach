@@ -22,7 +22,14 @@ from sqlalchemy.orm import Session
 from app.db.models import AgentLog, CalendarEvent, Checkin, CoachMemory, Setting
 from tests.api.conftest import local_today
 
-SETTINGS_KEYS = {"share_daily_data", "goal", "demo_measure", "llm_daily_limit", "llm_calls_today"}
+SETTINGS_KEYS = {
+    "share_daily_data",
+    "goal",
+    "demo_measure",
+    "quiet_hours",
+    "llm_daily_limit",
+    "llm_calls_today",
+}
 
 
 # --- settings ------------------------------------------------------------------------------
@@ -36,6 +43,7 @@ def test_settings_defaults(empty_api: TestClient) -> None:
         "goal": "",
         "demo_measure": False,
         "llm_daily_limit": 60,  # brief §10: default 60
+        "quiet_hours": {"start": "22:00", "end": "07:00"},
         "llm_calls_today": 0,
     }
 
@@ -151,6 +159,93 @@ def test_share_daily_data_false_does_not_lock_ui_endpoints(api: TestClient) -> N
     assert api.get("/api/calendar").status_code == 200
     assert api.get("/api/workouts").status_code == 200
     assert api.get("/api/status").status_code == 200
+
+
+# --- quiet hours (M6 F9, brief §11) ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("start", "end"),
+    [
+        ("21:30", "06:45"),  # over midnight
+        ("07:00", "22:00"),  # same day
+        ("00:00", "23:59"),
+        ("23:59", "00:00"),
+        ("00:00", "00:01"),
+    ],
+)
+def test_quiet_hours_put_and_get(
+    empty_api: TestClient, session: Session, start: str, end: str
+) -> None:
+    resp = empty_api.put("/api/settings", json={"quiet_hours": {"start": start, "end": end}})
+    assert resp.status_code == 200
+    assert resp.json()["quiet_hours"] == {"start": start, "end": end}
+    assert set(resp.json()) == SETTINGS_KEYS
+    assert empty_api.get("/api/settings").json()["quiet_hours"] == {"start": start, "end": end}
+    session.expire_all()
+    row = session.get(Setting, "quiet_hours")  # the key the notifier reads (plan "Notify-API")
+    assert row is not None
+    assert row.value == {"start": start, "end": end}
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        {"start": "22:00", "end": "22:00"},  # start must differ from end
+        {"start": "00:00", "end": "00:00"},
+        {"start": "7:00", "end": "22:00"},  # HH:MM with two digits
+        {"start": "07:00", "end": "9:30"},
+        {"start": "24:00", "end": "07:00"},
+        {"start": "22:60", "end": "07:00"},
+        {"start": "22:00:00", "end": "07:00"},
+        {"start": "22.00", "end": "07:00"},
+        {"start": "ab:cd", "end": "07:00"},
+        {"start": "", "end": "07:00"},
+        {"start": "22:00", "end": ""},
+        {"start": "22:00"},
+        {"end": "07:00"},
+        {},
+        {"start": 2200, "end": 700},
+        {"start": None, "end": None},
+        "22:00-07:00",
+        ["22:00", "07:00"],
+        5,
+    ],
+)
+def test_quiet_hours_invalid_422_and_unchanged(empty_api: TestClient, value: Any) -> None:
+    empty_api.put("/api/settings", json={"quiet_hours": {"start": "21:00", "end": "06:00"}})
+    resp = empty_api.put("/api/settings", json={"quiet_hours": value})
+    assert resp.status_code == 422
+    assert empty_api.get("/api/settings").json()["quiet_hours"] == {
+        "start": "21:00",
+        "end": "06:00",
+    }
+
+
+def test_quiet_hours_untouched_by_other_puts(empty_api: TestClient) -> None:
+    empty_api.put("/api/settings", json={"quiet_hours": {"start": "21:00", "end": "06:00"}})
+    empty_api.put("/api/settings", json={"goal": "Halbmarathon", "demo_measure": True})
+    empty_api.put("/api/settings", json={})
+    body = empty_api.get("/api/settings").json()
+    assert body["quiet_hours"] == {"start": "21:00", "end": "06:00"}
+    assert body["goal"] == "Halbmarathon"
+
+
+def test_quiet_hours_put_does_not_reset_other_settings(empty_api: TestClient) -> None:
+    empty_api.put("/api/settings", json={"share_daily_data": False, "goal": "A"})
+    empty_api.put("/api/settings", json={"quiet_hours": {"start": "21:00", "end": "06:00"}})
+    body = empty_api.get("/api/settings").json()
+    assert (body["share_daily_data"], body["goal"]) == (False, "A")
+
+
+def test_quiet_hours_corrupt_stored_value_reads_as_default(
+    empty_api: TestClient, session: Session
+) -> None:
+    session.add(Setting(key="quiet_hours", value="kaputt"))
+    session.commit()
+    resp = empty_api.get("/api/settings")
+    assert resp.status_code == 200
+    assert resp.json()["quiet_hours"] == {"start": "22:00", "end": "07:00"}
 
 
 # --- memory --------------------------------------------------------------------------------

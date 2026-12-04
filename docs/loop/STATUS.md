@@ -7,18 +7,21 @@
 | M2 Ingest HAE + Check-ins + CalDAV | merged | claude/m2-ingest | #3 | 2 |
 | M3 Tool-Registry + MCP | merged | claude/m3-tools | #4 | 2 |
 | M4 Coach-API | merged | claude/m4-coach | #5 | 2 |
-| M5 PWA | review_ready | claude/m5-pwa | #6 | 2 |
-| M6 Agent-Jobs + Push | offen | – | – | 0 |
+| M5 PWA | merged | claude/m5-pwa | #6 | 2 |
+| M6 Agent-Jobs + Push | review_ready | claude/m6-agent | #7 | 2 |
 | M7 iOS-Sync-App | offen | – | – | 0 |
 | M8 Härtung | offen | – | – | 0 |
 
 ## Aktuelle Phase
-M0–M4 gemergt (main). M5: PR offen. Danach Pause (S5), bis Max merged.
+M0–M5 gemergt (main). M6: PR offen. Danach Pause (S5), bis Max merged.
 
 ## Getroffene Entscheidungen (nicht neu verhandeln)
 - 2026-12-03: Spezifikation = docs/AGENT_BRIEF.md; Defaults aus §18 gelten.
 - 2026-12-03: Loop freigegeben (Max). Meilensteine als gestapelte Branches claude/mN-<slug>, PR je Meilenstein.
 - 2026-12-03: Datenmodell (Max): Import-Zeilen eindeutig über (source, source_id); calendar_events eindeutig über (uid, recurrence_id). ADR 0002.
+
+## M6 P2 Notizen (Agent)
+- 2026-12-04: `app/agent/*` (runner, prompts, jobs, scheduler) + Lifespan-Wiring + `SCHEDULER_ENABLED` + `build_client_or_none` + ADR 0005. Jobs laufen unter dem Coach-Lock (geteilt mit Chat/Briefing); `agent_log`-Aktionen: done, noop, waiting, already_done, skipped (reason), error (Typ), sent (Follow-up, Regel + Modus). mypy-Override für `apscheduler.*` (keine Typen).
 
 ## Offene Fragen an Max
 - (keine)
@@ -40,3 +43,4 @@ M0–M4 gemergt (main). M5: PR offen. Danach Pause (S5), bis Max merged.
 2026-12-03 M3 | Reviews: Sperre in get_overview umgehbar, unbegrenzte Schreibzugriffe, flaky stdio-Test (3 MAJOR) | Fix-Runde 1, Re-Review APPROVE | Gate grün, 709 Tests
 2026-12-03 M4 | Reviews APPROVE, 11 MINOR (Lock-Freigabe bei Abbruch, Memory-Budget, Limit-Audit, Absatztrenner, DELETE-409, Doku) | Fix-Runde 1 | Gate grün, 814 Tests
 2026-12-04 M5 | Code-Review MAJOR: Abschlussaufruf ohne tools bei tool_use-Blöcken (auch latent in M4); Security APPROVE + 9 MINOR | Fix-Runde 1 (tools + tool_choice none, Login atomar, Secure-Cookie, CSP, SW-URL, Push-Limit, Brief-Cooldown, expired-Checks) | Gate grün, 1201 Tests, E2E 11/11
+2026-12-04 M6 | Security MAJOR: Prompt-Injection über Kalendertitel → `remember` in autonomen Jobs; Code-Review APPROVE; 10 MINOR | Fix-Runde 1 (Job-Tool-Whitelist, Titel neutralisiert, Fehlercooldown, Chat-Reserve, Deadline, Briefing-Catch-up bis 12:00, ntfy/Backup/Doku) | Gate grün, 1589 Tests

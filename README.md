@@ -187,6 +187,13 @@ Installation auf dem iPhone: die App über die Tailscale-HTTPS-Adresse
 Safari öffnen, Teilen-Menü → „Zum Home-Bildschirm“. Service Worker und Web Push funktionieren
 nur über HTTPS und auf iOS nur für die so installierte App.
 
+## Push
+
+Web Push (VAPID) und ntfy, mit Quiet Hours (Standard 22:00–07:00) und SSRF-Schutz für die
+Abo-Endpoints (`app/notify/`). Einrichtung: [docs/setup-push.md](docs/setup-push.md);
+VAPID-Schlüssel mit `uv run python -m scripts.gen_vapid`. `POST /api/push/test` sendet eine
+Test-Nachricht.
+
 ## Docker
 
 Der Stack (`api` + `ntfy`) läuft als linux/amd64-Image und bindet Ports nur an `127.0.0.1`.

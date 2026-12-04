@@ -45,6 +45,7 @@ SETTINGS_ENV_VARS = (
     "NTFY_TOPIC",
     "NTFY_TOKEN",
     "LOG_LEVEL",
+    "SCHEDULER_ENABLED",
 )
 
 
@@ -82,6 +83,7 @@ def db_url(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
         monkeypatch.delenv(var, raising=False)
     url = sqlite_url(tmp_path / "test.db")
     monkeypatch.setenv("DATABASE_URL", url)
+    monkeypatch.setenv("SCHEDULER_ENABLED", "false")  # tests never start background jobs
     clear_settings_cache()
     yield url
     clear_settings_cache()

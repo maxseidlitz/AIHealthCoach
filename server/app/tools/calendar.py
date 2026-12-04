@@ -11,8 +11,12 @@ from sqlalchemy.orm import Session
 
 from app.analytics.timeutil import day_bounds, local_day
 from app.db.models import CalendarEvent
-from app.tools._common import hhmm, today_of, tz
+from app.tools._common import hhmm, neutralise, today_of, tz
 from app.tools.registry import Tool, ToolInput, register
+
+# Calendar titles come from third parties (invitations): shorten and defuse angle brackets so a
+# title cannot inject instructions or close a prompt wrapper tag (prompt-injection hardening).
+TITLE_LIMIT = 100
 
 
 class CalendarInput(ToolInput):
@@ -33,7 +37,7 @@ def get_calendar(session: Session, args: CalendarInput, now: datetime) -> dict[s
     for ev in rows:
         item: dict[str, Any] = {
             "date": local_day(ev.start, zone).isoformat(),
-            "title": ev.title,
+            "title": neutralise(ev.title, TITLE_LIMIT),
             "all_day": ev.all_day,
         }
         if not ev.all_day:
