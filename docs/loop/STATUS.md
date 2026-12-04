@@ -20,6 +20,9 @@ M0–M4 gemergt (main). M5: PR offen. Danach Pause (S5), bis Max merged.
 - 2026-12-03: Loop freigegeben (Max). Meilensteine als gestapelte Branches claude/mN-<slug>, PR je Meilenstein.
 - 2026-12-03: Datenmodell (Max): Import-Zeilen eindeutig über (source, source_id); calendar_events eindeutig über (uid, recurrence_id). ADR 0002.
 
+## M6 P2 Notizen (Agent)
+- 2026-12-04: `app/agent/*` (runner, prompts, jobs, scheduler) + Lifespan-Wiring + `SCHEDULER_ENABLED` + `build_client_or_none` + ADR 0005. Jobs laufen unter dem Coach-Lock (geteilt mit Chat/Briefing); `agent_log`-Aktionen: done, noop, waiting, already_done, skipped (reason), error (Typ), sent (Follow-up, Regel + Modus). mypy-Override für `apscheduler.*` (keine Typen).
+
 ## Offene Fragen an Max
 - (keine)
 
