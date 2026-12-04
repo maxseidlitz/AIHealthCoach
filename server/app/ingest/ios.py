@@ -35,7 +35,6 @@ from pydantic import (
     BeforeValidator,
     Field,
     ValidationError,
-    model_validator,
 )
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -82,18 +81,10 @@ MetricType = Literal[
 
 
 class _Interval(BaseModel):
-    """``end >= start``, both inside the HAE plausibility window (2000 … now + 2 days)."""
+    """Start/end; order and plausibility window are checked per row in ``parse_ios``."""
 
     start: Timestamp
     end: Timestamp
-
-    @model_validator(mode="after")
-    def _check_interval(self) -> _Interval:
-        if self.end < self.start:
-            raise ValueError("end before start")
-        if not (is_plausible_time(self.start) and is_plausible_time(self.end)):
-            raise ValueError("timestamp outside plausible range")
-        return self
 
 
 class IosSample(_Interval):
@@ -153,11 +144,19 @@ class ParsedIos:
         self.rejected_units: set[tuple[str, str]] = set()
 
 
+def _valid_interval(start: datetime, end: datetime) -> bool:
+    """``end >= start`` and both inside the HAE plausibility window (2000 … now + 2 days)."""
+    return end >= start and is_plausible_time(start) and is_plausible_time(end)
+
+
 def parse_ios(payload: IosPayload, excluded: frozenset[str] = frozenset()) -> ParsedIos:
-    """Map a validated payload to rows. Rows with an unexpected unit are dropped and counted."""
+    """Map a validated payload to rows; rows with bad unit or implausible times are dropped."""
     out = ParsedIos()
     for sample in payload.samples:
         if sample.uuid in excluded:
+            continue
+        if not _valid_interval(sample.start, sample.end):
+            out.skipped += 1
             continue
         rule = UNIT_RULES[sample.type].get(norm_unit(sample.unit))
         if rule is None:
@@ -179,6 +178,9 @@ def parse_ios(payload: IosPayload, excluded: frozenset[str] = frozenset()) -> Pa
     for sleep in payload.sleep:
         if sleep.uuid in excluded:
             continue
+        if not _valid_interval(sleep.start, sleep.end):
+            out.skipped += 1
+            continue
         out.sleep_sessions.append(
             {
                 "start": sleep.start.astimezone(UTC),
@@ -194,6 +196,9 @@ def parse_ios(payload: IosPayload, excluded: frozenset[str] = frozenset()) -> Pa
         )
     for workout in payload.workouts:
         if workout.uuid in excluded:
+            continue
+        if not _valid_interval(workout.start, workout.end):
+            out.skipped += 1
             continue
         out.workouts.append(
             {
