@@ -8,12 +8,12 @@
 | M3 Tool-Registry + MCP | merged | claude/m3-tools | #4 | 2 |
 | M4 Coach-API | merged | claude/m4-coach | #5 | 2 |
 | M5 PWA | merged | claude/m5-pwa | #6 | 2 |
-| M6 Agent-Jobs + Push | review_ready | claude/m6-agent | #7 | 2 |
-| M7 iOS-Sync-App | offen | – | – | 0 |
+| M6 Agent-Jobs + Push | merged | claude/m6-agent | #7 | 2 |
+| M7 iOS-Sync-App | review_ready | claude/m7-ios | PR offen | 2 |
 | M8 Härtung | offen | – | – | 0 |
 
 ## Aktuelle Phase
-M0–M5 gemergt (main). M6: PR offen. Danach Pause (S5), bis Max merged.
+M0–M6 gemergt (main). M7: PR offen. Danach Pause (S5), bis Max merged. Nicht Teil von M7: optionale Watch-Atemübung-Lokalnotification (§12.2), da die App keine API-Auth hat.
 
 ## Getroffene Entscheidungen (nicht neu verhandeln)
 - 2026-12-03: Spezifikation = docs/AGENT_BRIEF.md; Defaults aus §18 gelten.
@@ -44,3 +44,4 @@ M0–M5 gemergt (main). M6: PR offen. Danach Pause (S5), bis Max merged.
 2026-12-03 M4 | Reviews APPROVE, 11 MINOR (Lock-Freigabe bei Abbruch, Memory-Budget, Limit-Audit, Absatztrenner, DELETE-409, Doku) | Fix-Runde 1 | Gate grün, 814 Tests
 2026-12-04 M5 | Code-Review MAJOR: Abschlussaufruf ohne tools bei tool_use-Blöcken (auch latent in M4); Security APPROVE + 9 MINOR | Fix-Runde 1 (tools + tool_choice none, Login atomar, Secure-Cookie, CSP, SW-URL, Push-Limit, Brief-Cooldown, expired-Checks) | Gate grün, 1201 Tests, E2E 11/11
 2026-12-04 M6 | Security MAJOR: Prompt-Injection über Kalendertitel → `remember` in autonomen Jobs; Code-Review APPROVE; 10 MINOR | Fix-Runde 1 (Job-Tool-Whitelist, Titel neutralisiert, Fehlercooldown, Chat-Reserve, Deadline, Briefing-Catch-up bis 12:00, ntfy/Backup/Doku) | Gate grün, 1589 Tests
+2026-12-04 M7 | Code-/Security-Review CHANGES_REQUESTED (Intervalllängen, Sleep-O(n·m), stabile Schlaf-ID, Schritte-Doppelzählung, Poison-Pill, Keychain/Redirect/Backup) | Fix-Runde 1 (Server-Caps, SleepIndex, SyncEngine/SleepPlanner/StepsPlanner im Core, Halbierung bei 4xx) | Gate grün, 59 Swift-Tests; App-Target nur per macOS-CI kompilierbar
