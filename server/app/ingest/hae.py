@@ -41,6 +41,9 @@ logger = logging.getLogger(__name__)
 
 SOURCE = "hae"
 RAW_RETENTION_DAYS = 30
+RAW_PENDING = "pending"
+RAW_PROCESSED = "processed"
+RAW_FAILED = "failed"
 
 # "yyyy-MM-dd HH:mm:ss Z", e.g. "2024-02-06 14:30:00 -0800"
 # (https://help.healthyapps.dev/en/health-auto-export/export-format).
@@ -569,12 +572,21 @@ def store_raw_payload(session: Session, body: Any, now: datetime, source: str = 
     return raw.id
 
 
+def mark_raw_payload(session: Session, raw: RawPayload, status: str, now: datetime) -> None:
+    """Set the processing marker of ``raw`` (``RAW_PROCESSED`` / ``RAW_FAILED``). No commit."""
+    raw.status = status
+    raw.processed_at = now
+
+
 def purge_raw_payloads(session: Session, now: datetime, days: int = RAW_RETENTION_DAYS) -> int:
-    """Delete raw payloads (all sources) received before ``now - days``. No commit."""
+    """Delete *processed* raw payloads (all sources) received before ``now - days``. No commit.
+
+    Pending and failed payloads stay (replay/debugging), see ADR 0007.
+    """
     cutoff = now - timedelta(days=days)
     result = session.execute(
         delete(RawPayload)
-        .where(RawPayload.received_at < cutoff)
+        .where(RawPayload.received_at < cutoff, RawPayload.status == RAW_PROCESSED)
         .execution_options(synchronize_session=False)
     )
     return int(getattr(result, "rowcount", 0) or 0)

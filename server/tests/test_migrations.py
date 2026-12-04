@@ -65,10 +65,30 @@ def test_upgrade_head_is_idempotent(engine: Engine, alembic_cfg: Config) -> None
     assert set(inspect(engine).get_table_names()) == EXPECTED_TABLES | {"alembic_version"}
 
 
-def test_head_revision_is_0001_initial(engine: Engine) -> None:
+def test_head_revision_is_0002_raw_payload_marker(engine: Engine) -> None:
     with engine.connect() as conn:
         rev = conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-    assert rev.startswith("0001")
+    assert rev.startswith("0002")
+
+
+def test_raw_payload_migration_marks_existing_rows_processed(
+    alembic_cfg: Config, db_url: str
+) -> None:
+    command.upgrade(alembic_cfg, "0001")
+    eng = create_engine(db_url)
+    with eng.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO raw_payloads (source, received_at, body) "
+                "VALUES ('hae', '2026-01-01 00:00:00', '{}')"
+            )
+        )
+    command.upgrade(alembic_cfg, "head")
+    with eng.connect() as conn:
+        row = conn.execute(text("SELECT status, processed_at FROM raw_payloads")).one()
+    eng.dispose()
+    assert row[0] == "processed"
+    assert row[1] is not None
 
 
 def test_no_diff_between_metadata_and_migrated_db(engine: Engine) -> None:

@@ -20,9 +20,9 @@ from app.db.models import RawPayload
 from app.db.session import get_session
 from app.ingest.auth import require_ingest_token
 from app.ingest.body import read_limited
-from app.ingest.hae import store_raw_payload
+from app.ingest.hae import RAW_PROCESSED, mark_raw_payload, store_raw_payload
 from app.ingest.ios import SOURCE, UnsupportedSchemaVersion, process_ios_payload, validate_payload
-from app.ingest.routes_hae import _bad_request, _reject_constant
+from app.ingest.routes_hae import _bad_request, _mark_failed, _reject_constant
 
 logger = logging.getLogger(__name__)
 
@@ -41,12 +41,15 @@ def process_raw_ios_payload(factory: sessionmaker[Session], raw_id: int) -> None
             if raw is None:
                 logger.warning("ios: raw payload %d not found", raw_id)
                 return
-            days = process_ios_payload(session, raw.body, datetime.now(UTC))
+            now = datetime.now(UTC)
+            days = process_ios_payload(session, raw.body, now)
+            mark_raw_payload(session, raw, RAW_PROCESSED, now)
             session.commit()
             logger.info("ios: raw payload %d processed, %d day(s) touched", raw_id, len(days))
         except Exception as exc:
             session.rollback()
             logger.error("ios: processing raw payload %d failed: %s", raw_id, type(exc).__name__)
+            _mark_failed(session, raw_id)
 
 
 @router.post(

@@ -119,6 +119,31 @@ def test_background_processing_imports_rows(
     assert w.source_id == "3F1B6C2A-9D4E-4A7B-8C11-2E5F0A9B7D10"
 
 
+def test_processed_payload_gets_marker(client: TestClient, session: Session, token: str) -> None:
+    assert _post(client, load_fixture("combined_example.json")).status_code == 202
+
+    session.expire_all()
+    raw = session.scalars(select(RawPayload)).one()
+    assert raw.status == "processed"
+    assert raw.processed_at is not None
+
+
+def test_failed_processing_marks_payload_failed(
+    client: TestClient, session: Session, token: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def boom(*_a: Any, **_k: Any) -> None:
+        raise RuntimeError("synthetic failure")
+
+    monkeypatch.setattr("app.ingest.routes_hae.process_hae_payload", boom)
+    assert _post(client, load_fixture("combined_example.json")).status_code == 202
+
+    session.expire_all()
+    raw = session.scalars(select(RawPayload)).one()
+    assert raw.status == "failed"
+    assert raw.processed_at is not None
+    assert _count(session, Sample) == 0
+
+
 def test_endpoint_imports_metrics_and_sleep(
     client: TestClient, session: Session, token: str
 ) -> None:
