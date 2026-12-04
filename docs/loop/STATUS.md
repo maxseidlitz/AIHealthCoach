@@ -7,7 +7,7 @@
 | M2 Ingest HAE + Check-ins + CalDAV | merged | claude/m2-ingest | #3 | 2 |
 | M3 Tool-Registry + MCP | merged | claude/m3-tools | #4 | 2 |
 | M4 Coach-API | merged | claude/m4-coach | #5 | 2 |
-| M5 PWA | review_ready | claude/m5-pwa | siehe PR | 2 |
+| M5 PWA | review_ready | claude/m5-pwa | #6 | 2 |
 | M6 Agent-Jobs + Push | offen | – | – | 0 |
 | M7 iOS-Sync-App | offen | – | – | 0 |
 | M8 Härtung | offen | – | – | 0 |
