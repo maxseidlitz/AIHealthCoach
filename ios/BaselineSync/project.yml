@@ -1,0 +1,34 @@
+# XcodeGen spec (https://github.com/yonaskolb/XcodeGen/blob/master/Docs/ProjectSpec.md).
+# `xcodegen generate` writes BaselineSync.xcodeproj (git-ignored).
+name: BaselineSync
+options:
+  bundleIdPrefix: app.baseline
+  deploymentTarget:
+    iOS: "18.0"
+packages:
+  BaselineCore:
+    path: Core
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  BaselineSync:
+    type: application
+    platform: iOS
+    sources:
+      - path: App/Sources
+    dependencies:
+      - package: BaselineCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.baseline.sync   # placeholder: use your own ID (docs/setup-ios.md)
+        DEVELOPMENT_TEAM: ""                           # set your team in Xcode (docs/setup-ios.md)
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: App/Resources/Baseline.entitlements
+        INFOPLIST_FILE: App/Resources/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTS_MACCATALYST: NO
+        # CI builds with CODE_SIGNING_ALLOWED=NO on the command line.

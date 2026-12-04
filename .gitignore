@@ -27,3 +27,8 @@ DerivedData/
 *.sqlite-shm
 *.bak
 *.db.gz
+
+# iOS / SwiftPM / XcodeGen
+.build/
+*.xcodeproj/
+ios/BaselineSync/Core/Package.resolved

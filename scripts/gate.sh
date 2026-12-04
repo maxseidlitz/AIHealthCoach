@@ -43,4 +43,15 @@ if [ -f deploy/docker-compose.yml ] && command -v docker >/dev/null; then
   docker compose -f deploy/docker-compose.yml config -q
 fi
 
+if [ -d ios/BaselineSync/Core ]; then
+  step "swift tests (BaselineCore)"
+  if command -v swift >/dev/null; then
+    (cd ios/BaselineSync/Core && swift test)
+  elif command -v docker >/dev/null && docker image inspect swift:6.0-noble >/dev/null 2>&1; then
+    docker run --rm -v "$PWD/ios/BaselineSync/Core:/work" -w /work swift:6.0-noble swift test
+  else
+    echo "swift tests skipped (neither swift nor docker image swift:6.0-noble available)"
+  fi
+fi
+
 printf '\nGATE: GREEN\n'

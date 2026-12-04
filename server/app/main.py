@@ -19,7 +19,7 @@ from app.coach import routes as routes_coach
 from app.coach.client import build_client_or_none
 from app.config import get_settings
 from app.db.session import SessionLocal, get_session
-from app.ingest import routes_checkin, routes_hae
+from app.ingest import routes_checkin, routes_hae, routes_ios
 from app.mcp_server import create_mcp_app
 from app.web import SECURITY_HEADERS, pwa_routes
 
@@ -77,6 +77,7 @@ app = FastAPI(
 )
 
 app.include_router(routes_hae.router)
+app.include_router(routes_ios.router)
 app.include_router(routes_checkin.router)
 app.include_router(routes_coach.router)
 app.include_router(routes_auth.router)
