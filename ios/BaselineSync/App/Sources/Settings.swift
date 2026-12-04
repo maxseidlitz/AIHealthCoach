@@ -50,12 +50,20 @@ final class SettingsStore {
     }
 
     private func writeToken(_ token: String) throws {
-        SecItemDelete(baseQuery() as CFDictionary)
-        var query = baseQuery()
-        query[kSecValueData as String] = Data(token.utf8)
-        // Readable after the first unlock so background delivery works while the device is locked.
-        query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        let status = SecItemAdd(query as CFDictionary, nil)
+        let data = Data(token.utf8)
+        // Add, or update in place if the item exists.
+        var add = baseQuery()
+        add[kSecValueData as String] = data
+        // Readable after the first unlock (background delivery while locked), never migrated to other devices.
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        var status = SecItemAdd(add as CFDictionary, nil)
+        if status == errSecDuplicateItem {
+            let attributes: [String: Any] = [
+                kSecValueData as String: data,
+                kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            ]
+            status = SecItemUpdate(baseQuery() as CFDictionary, attributes as CFDictionary)
+        }
         guard status == errSecSuccess else { throw SettingsError.keychain }
     }
 }

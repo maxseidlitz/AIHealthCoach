@@ -16,6 +16,11 @@ final class AppEnvironment {
     private init() {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Baseline", isDirectory: true)
+        try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        var excluded = URLResourceValues()
+        excluded.isExcludedFromBackup = true   // sync state belongs to this device only
+        var supportURL = support
+        try? supportURL.setResourceValues(excluded)
         let settings = SettingsStore()
         self.settings = settings
         let status = StatusStore(fileURL: support.appendingPathComponent("status.json"))
@@ -38,9 +43,11 @@ final class AppEnvironment {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.refreshTaskIdentifier, using: nil) { task in
             guard let task = task as? BGAppRefreshTask else { return }
             Self.scheduleRefresh(after: 3600)   // keep the chain going
+            // Only this task calls setTaskCompleted, exactly once. Expiration cancels the structured sync
+            // (SyncEngine checks cancellation between batches; URLSession cancels the running request).
             let work = Task {
                 let ok = await AppEnvironment.shared.coordinator.syncAll()
-                task.setTaskCompleted(success: ok)
+                task.setTaskCompleted(success: ok && !Task.isCancelled)
             }
             task.expirationHandler = { work.cancel() }
         }

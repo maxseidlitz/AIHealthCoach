@@ -32,7 +32,7 @@ enum SyncStream: String, CaseIterable {
         case .restingHR: return HKQuantityType(.restingHeartRate)
         case .sleep: return HKCategoryType(.sleepAnalysis)
         case .workouts: return HKObjectType.workoutType()
-        case .steps: return HKQuantityType(.stepCount)
+        case .steps: return HKQuantityType(.stepCount)   // observer trigger only; data comes from statistics
         }
     }
 
@@ -99,9 +99,11 @@ final class HealthKitClient {
             store.execute(query)
         }
     }
+}
 
+extension HealthKitClient: SleepSegmentSource {
     /// All sleep segments overlapping the window (sessions are aggregated from complete nights, not from deltas).
-    func sleepSegments(from start: Date, to end: Date) async throws -> [SleepSegment] {
+    func segments(from start: Date, to end: Date) async throws -> [SleepSegment] {
         let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: [])
         let samples: [HKSample] = try await withCheckedThrowingContinuation { continuation in
             let query = HKSampleQuery(
@@ -117,6 +119,35 @@ final class HealthKitClient {
             store.execute(query)
         }
         return samples.compactMap(HealthMapper.sleepSegment)
+    }
+}
+
+extension HealthKitClient: StepBucketProvider {
+    /// Hourly cumulative sums. HealthKit merges overlapping sources (iPhone + Watch) inside statistics, so
+    /// the totals are not double counted.
+    /// https://developer.apple.com/documentation/healthkit/hkstatisticscollectionquery
+    func hourlySums(from start: Date, to end: Date) async throws -> [StepBucket] {
+        let calendar = Calendar.current
+        guard let anchorDate = calendar.dateInterval(of: .hour, for: start)?.start else { return [] }
+        return try await withCheckedThrowingContinuation { continuation in
+            let query = HKStatisticsCollectionQuery(
+                quantityType: HKQuantityType(.stepCount), quantitySamplePredicate: nil,
+                options: .cumulativeSum, anchorDate: anchorDate, intervalComponents: DateComponents(hour: 1))
+            query.initialResultsHandler = { _, collection, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                    return
+                }
+                var buckets: [StepBucket] = []
+                collection?.enumerateStatistics(from: anchorDate, to: end) { statistics, _ in
+                    if let sum = statistics.sumQuantity()?.doubleValue(for: HKUnit.count()) {
+                        buckets.append(StepBucket(start: statistics.startDate, end: statistics.endDate, count: sum))
+                    }
+                }
+                continuation.resume(returning: buckets)
+            }
+            store.execute(query)
+        }
     }
 }
 
@@ -136,7 +167,6 @@ enum HealthMapper {
         switch identifier {
         case HKQuantityTypeIdentifier.heartRateVariabilitySDNN.rawValue: return (.hrv, milliseconds, "ms")
         case HKQuantityTypeIdentifier.restingHeartRate.rawValue: return (.restingHR, perMinute, "count/min")
-        case HKQuantityTypeIdentifier.stepCount.rawValue: return (.steps, HKUnit.count(), "count")
         default: return nil
         }
     }

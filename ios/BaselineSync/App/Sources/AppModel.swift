@@ -15,15 +15,12 @@ final class AppModel: ObservableObject {
     init() {
         isConfigured = env.settings.load() != nil
         status = env.status.snapshot()
+        // The model lives as long as the app (@StateObject of the App), so the observer is never removed.
         observer = NotificationCenter.default.addObserver(
             forName: .syncStatusChanged, object: nil, queue: .main
         ) { [weak self] _ in
             Task { @MainActor in self?.status = AppEnvironment.shared.status.snapshot() }
         }
-    }
-
-    deinit {
-        if let observer { NotificationCenter.default.removeObserver(observer) }
     }
 
     func connect(urlString: String, token: String) async {
@@ -51,7 +48,10 @@ final class AppModel: ObservableObject {
         do {
             try await HealthKitClient().requestAuthorization()
         } catch {
-            errorMessage = "Die Health-Berechtigung konnte nicht angefragt werden."
+            // Not configured yet: keep the user on the onboarding screen with a visible message.
+            env.settings.clear()
+            errorMessage = "Die Health-Berechtigung konnte nicht angefragt werden. Bitte erneut versuchen."
+            return
         }
         isConfigured = true
         env.coordinator.startObserving()

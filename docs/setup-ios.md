@@ -31,7 +31,7 @@ open BaselineSync.xcodeproj
 
 1. App auf das iPhone installieren und starten.
 2. Server-URL eintragen: `https://<tailscale-host>` (ohne `/ingest/ios`). `http://` wird nur für `localhost`/`127.0.0.1` akzeptiert.
-3. `INGEST_TOKEN` einfügen. Das Token landet im Schlüsselbund (Schutzklasse „Nach erstem Entsperren“), die URL in den App-Einstellungen. Beides wird nie geloggt.
+3. `INGEST_TOKEN` einfügen. Das Token landet im Schlüsselbund (Schutzklasse „Nach erstem Entsperren“, nur auf diesem Gerät, nicht in Backups), die URL in den App-Einstellungen. Beides wird nie geloggt.
 4. „Verbinden und Health freigeben“ tippen und im Health-Dialog **alle** Kategorien erlauben (HRV, Ruhepuls, Schlaf, Workouts, Schritte). Die App liest nur und schreibt nichts nach Health.
 5. Der erste Sync holt die letzten 60 Tage und läuft seitenweise (je 1000 Einträge, Upload in Paketen zu 500). Das kann bei Schritten einen Moment dauern.
 
@@ -42,6 +42,9 @@ Hinweis: iOS verrät einer App nicht, ob Lesezugriff verweigert wurde; ohne Bere
 - Pro Datentyp läuft eine `HKObserverQuery` mit `enableBackgroundDelivery`: HRV, Ruhepuls, Schlaf und Workouts „sofort“, Schritte „stündlich“. iOS weckt die App dann im Hintergrund; sie lädt per `HKAnchoredObjectQuery` nur das, was seit dem gespeicherten Anchor neu ist, und sendet es.
 - Der Anchor wird erst nach erfolgreichem Upload gespeichert. Scheitert der Upload, wird dasselbe Delta später erneut gesendet (der Server schreibt idempotent).
 - Retry mit Backoff (30 s, verdoppelt bis 1 h) läuft über einen `BGAppRefreshTask`; den genauen Zeitpunkt bestimmt iOS.
+- **Schritte:** Die App sendet keine einzelnen Schritt-Samples. iPhone und Watch zählen dieselben Schritte oft parallel, und der Server würde Roh-Samples addieren (Doppelzählung). Stattdessen fragt die App per `HKStatisticsCollectionQuery` stündliche Summen ab; HealthKit dedupliziert die Quellen dabei selbst. Jeder Stunden-Bucket hat die feste ID `steps-<Epoch des Stundenbeginns>`, der Server aktualisiert ihn bei Änderungen. Bei jedem Schritt-Trigger werden mindestens die letzten 48 Stunden neu berechnet (nachträglich synchronisierte Watch-Daten).
+- **Schlaf:** Die App sendet fertig aggregierte Sessions mit der stabilen ID `sleep-<Epoch des Beginns>`. Kommen später Segmente dazu, wird die ganze Nacht neu berechnet; ändert sich der Beginn oder verschwindet eine Session, löscht die App die alte ID per `deleted`.
+- **Abgelehnte Einträge:** Lehnt der Server ein Paket ab (400/413/422), teilt die App es in Hälften, bis das einzelne fehlerhafte Element gefunden ist. Dieses wird übersprungen und im Status als Zähler vermerkt (kein Wert); der Sync läuft weiter.
 - **Gesperrtes Gerät:** Health-Daten sind bei gesperrtem Gerät verschlüsselt. Background-Delivery liefert dann erst nach dem Entsperren. Damit die App danach ohne Öffnen arbeiten kann, liegen Token (Keychain) und Sync-Stand (Dateien) in der Schutzklasse „Nach erstem Entsperren“. Nach einem Neustart passiert deshalb nichts, bis du das iPhone einmal entsperrt hast.
 - **App nicht force-quitten:** Wenn du die App im App-Umschalter wegwischst, stellt iOS das Hintergrund-Wecken ein, bis du sie wieder manuell öffnest.
 - Weitere Dämpfer: Low-Power-Modus, deaktivierte „Hintergrundaktualisierung“ (Einstellungen → Allgemein), schlechte Netzverbindung. iOS garantiert keine Zeitpunkte; „innerhalb etwa einer Stunde“ ist ein Richtwert, keine Zusage.
