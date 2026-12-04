@@ -14,6 +14,13 @@ if git grep -nE '(sk-ant-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*P
   echo "possible secret committed"; exit 1
 fi
 
+step "workflow actions pinned to SHAs"
+# Every `uses:` of a remote action needs a 40-character commit SHA (local ./ actions are exempt).
+unpinned=$(grep -rnE '^\s*-?\s*uses:' .github 2>/dev/null | grep -vE 'uses:\s*\./' | grep -vE 'uses:\s*[^@[:space:]]+@[0-9a-f]{40}(\s|$)' || true)
+if [ -n "$unpinned" ]; then
+  echo "actions not pinned to a commit SHA:"; echo "$unpinned"; exit 1
+fi
+
 if [ -d server ]; then
   cd server
   run() { if command -v uv >/dev/null; then uv run --frozen "$@"; else "$@"; fi; }

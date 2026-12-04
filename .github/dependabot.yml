@@ -1,0 +1,8 @@
+# Keeps the SHA-pinned GitHub Actions up to date (Dependabot reads the trailing `# vN` tag comment).
+# https://docs.github.com/en/code-security/dependabot/working-with-dependabot/keeping-your-actions-up-to-date-with-dependabot
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
