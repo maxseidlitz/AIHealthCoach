@@ -35,11 +35,13 @@ from app.agent.prompts import (
     WEEKLY_USER,
     followup_user,
 )
-from app.agent.runner import AgentError, LimitReached, run_agent_task
+from app.agent.runner import JOB_WRITE_TOOLS, AgentError, LimitReached, run_agent_task
 from app.analytics.rules import evaluate_rules
+from app.analytics.timeutil import day_bounds
 from app.api.common import iso_z
 from app.api.health_checks import expire_checks
 from app.coach import routes as coach_routes
+from app.coach.service import calls_today, daily_limit
 from app.config import get_settings
 from app.db.models import AgentLog, ChatMessage, HealthCheck, Insight, SleepSession
 from app.ingest.caldav_sync import default_client_factory, sync_calendars
@@ -62,6 +64,9 @@ FOLLOWUP_COOLDOWN = timedelta(hours=6)
 CHECK_EXPIRY = timedelta(hours=24)
 BACKUP_KEEP = 14
 BACKUP_PATTERN = "baseline-????????.db"
+MAX_ERRORS_PER_DAY = 2  # failed LLM attempts per job (and rule) and local day
+AGENT_CHAT_RESERVE = 20  # daily LLM calls kept free for the chat
+QUIET_ACTIONS = frozenset({"waiting", "already_done", "noop"})  # not written to agent_log
 
 JOB_MORNING = "morning_briefing"
 JOB_RULES = "rules_hourly"
@@ -98,6 +103,7 @@ def _run(
 ) -> str:
     """Run ``body`` in its own session, log the outcome, swallow errors. Returns the action."""
     action = "error"
+    detail: dict[str, Any] = {}
     session = session_factory()
     try:
         try:
@@ -107,7 +113,9 @@ def _run(
             logger.error("agent: job %s failed (%s)", job, type(exc).__name__)
             detail = {"error": type(exc).__name__}
         try:
-            log_agent(session, job, action, now, detail)
+            # Idle runs would crowd real events out of the (12-row) data view.
+            if action not in QUIET_ACTIONS:
+                log_agent(session, job, action, now, detail)
         except Exception as exc:
             session.rollback()
             logger.error("agent: job %s could not write agent_log (%s)", job, type(exc).__name__)
@@ -125,6 +133,37 @@ def _coach_lock() -> Iterator[bool]:
     finally:
         if got:
             coach_routes.release_chat()
+
+
+def _chat_reserve_hit(session: Session, now: datetime) -> bool:
+    """True if agent jobs must leave the remaining daily calls to the chat."""
+    limit = daily_limit(session)
+    reserve = AGENT_CHAT_RESERVE if limit > AGENT_CHAT_RESERVE else limit // 2
+    return calls_today(session, now) >= limit - reserve
+
+
+def _errors_today(session: Session, job: str, now: datetime, rule: str | None = None) -> int:
+    """Failed LLM attempts (``AgentError``) of ``job`` (and ``rule``) on the local day."""
+    start, end = day_bounds(now.astimezone(tz()).date(), tz())
+    rows = session.scalars(
+        select(AgentLog.detail).where(
+            AgentLog.job == job,
+            AgentLog.action == "error",
+            AgentLog.at >= start,
+            AgentLog.at < end,
+        )
+    ).all()
+    count = 0
+    for raw in rows:
+        try:
+            data = json.loads(raw) if raw else {}
+        except ValueError:
+            continue
+        if not isinstance(data, dict) or data.get("error") != "AgentError":
+            continue
+        if rule is None or data.get("rule") == rule:
+            count += 1
+    return count
 
 
 def first_sentence(text: str) -> str:
@@ -187,9 +226,13 @@ def job_morning_briefing(
             return "already_done", {}
         if local_now.hour < MORNING_FORCE_HOUR and not _sleep_since_morning(session, now):
             return "waiting", {"reason": "no_sleep_data"}
+        if _errors_today(session, JOB_MORNING, now) >= MAX_ERRORS_PER_DAY:
+            return "skipped", {"reason": "error_cooldown"}
         client = client_factory()
         if client is None:
             return "skipped", {"reason": "no_key"}
+        if _chat_reserve_hit(session, now):
+            return "skipped", {"reason": "chat_reserve"}
         with _coach_lock() as got:
             if not got:
                 return "skipped", {"reason": "busy"}
@@ -197,6 +240,7 @@ def job_morning_briefing(
                 text = run_agent_task(
                     session,
                     client,
+                    write_tools=JOB_WRITE_TOOLS,
                     task=BRIEFING_TASK,
                     user_prompt=BRIEFING_USER,
                     model=model or get_settings().coach_model,
@@ -279,8 +323,9 @@ def job_insight_followup(
             return "noop", {"candidates": 0}
         cooling = _recent_followup_rules(session, now)
         client = client_factory()
-        llm_ok = client is not None
-        sent = direct = cooldown = errors = suppressed = 0
+        # Without a key or inside the chat reserve the plain insight title is pushed.
+        llm_ok = client is not None and not _chat_reserve_hit(session, now)
+        sent = direct = cooldown = errors = suppressed = err_cooldown = 0
         for insight in candidates:
             rule = _rule_of(insight.dedupe_key)
             if rule in cooling:
@@ -288,6 +333,9 @@ def job_insight_followup(
                 continue
             text: str | None = None
             if client is not None and llm_ok:
+                if _errors_today(session, JOB_FOLLOWUP, now, rule) >= MAX_ERRORS_PER_DAY:
+                    err_cooldown += 1
+                    continue
                 with _coach_lock() as got:
                     if got:
                         try:
@@ -305,6 +353,13 @@ def job_insight_followup(
                             llm_ok = False  # fall back to the plain insight title
                         except AgentError:
                             errors += 1
+                            log_agent(
+                                session,
+                                JOB_FOLLOWUP,
+                                "error",
+                                now,
+                                {"error": "AgentError", "rule": rule},
+                            )
                             continue
                     else:
                         errors += 1
@@ -346,6 +401,7 @@ def job_insight_followup(
             "direct": direct,
             "cooldown": cooldown,
             "errors": errors,
+            "error_cooldown": err_cooldown,
             "held": suppressed,
         }
 
@@ -381,9 +437,13 @@ def job_weekly_review(
     """Weekly review (chat message + push) and plan for the next week (m6-plan.md F5)."""
 
     def body(session: Session) -> Outcome:
+        if _errors_today(session, JOB_WEEKLY, now) >= MAX_ERRORS_PER_DAY:
+            return "skipped", {"reason": "error_cooldown"}
         client = client_factory()
         if client is None:
             return "skipped", {"reason": "no_key"}
+        if _chat_reserve_hit(session, now):
+            return "skipped", {"reason": "chat_reserve"}
         with _coach_lock() as got:
             if not got:
                 return "skipped", {"reason": "busy"}
@@ -391,6 +451,7 @@ def job_weekly_review(
                 text = run_agent_task(
                     session,
                     client,
+                    write_tools=JOB_WRITE_TOOLS,
                     task=WEEKLY_TASK,
                     user_prompt=WEEKLY_USER,
                     model=model or get_settings().coach_model,
@@ -473,7 +534,7 @@ def job_backup(
         tmp = target_dir / f".baseline-{stamp}.db.tmp"
         tmp.unlink(missing_ok=True)
         os.close(os.open(tmp, os.O_CREAT | os.O_WRONLY | os.O_EXCL, 0o600))
-        src = sqlite3.connect(f"file:{source}?mode=ro", uri=True)
+        src = sqlite3.connect(Path(source).resolve().as_uri() + "?mode=ro", uri=True)
         dst = sqlite3.connect(tmp)
         try:
             src.backup(dst)

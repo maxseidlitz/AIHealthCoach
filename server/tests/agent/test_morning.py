@@ -1,6 +1,6 @@
 """F1/F8 (plan M6, brief §11 ``morning_briefing``): trigger window, once per day, writes, push.
 
-Plan "Jobs & Zeiten": ``morning_briefing_check`` runs every 15 min between 04:00 and 08:00 local;
+Plan "Jobs & Zeiten": ``morning_briefing_check`` runs every 15 min between 04:00 and 12:00 local;
 trigger = a sleep session with ``end`` today (local) >= 04:00 exists and no briefing of today is
 stored; at 08:00 it runs even without sleep data. COACH_MODEL; may call the write tools
 (``save_plan``, ``request_health_check``); stores ``settings["brief"] = {date, text, created_at}``
@@ -368,14 +368,15 @@ def test_limit_counter_is_shared_with_the_chat(
     session: Session, session_factory: sessionmaker[Session], llm: FakeAnthropic, push: FakePush
 ) -> None:
     _sleep_ended_today(session)
-    session.add(Setting(key="llm_daily_limit", value=5))
-    session.add(Setting(key="llm_usage", value={"date": "2026-12-03", "count": 4}))  # chat used 4
+    # Spec change (fix round 1): jobs keep a chat reserve of 20 calls, so the job runs at 79/100.
+    session.add(Setting(key="llm_daily_limit", value=100))
+    session.add(Setting(key="llm_usage", value={"date": "2026-12-03", "count": 79}))  # chat: 79
     session.commit()
     llm.script = [text_msg(TEXT)]
     _run(session_factory, NOW, llm)
     assert len(llm.calls) == 1
-    assert calls_today(fresh(session), NOW) == 5
-    assert reserve_call(session, NOW) is False  # the chat is now refused as well
+    assert calls_today(fresh(session), NOW) == 80
+    assert reserve_call(session, NOW) is True  # the chat still has its reserve
 
 
 def test_usage_of_yesterday_does_not_block_today(
