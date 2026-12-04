@@ -1,22 +1,24 @@
 """FastAPI application and route registration."""
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.routing import Mount, Route
 
+from app.api import routes_auth, routes_data, routes_plan, routes_today, routes_trends
 from app.coach import routes as routes_coach
 from app.config import get_settings
 from app.db.session import get_session
 from app.ingest import routes_checkin, routes_hae
 from app.mcp_server import create_mcp_app
+from app.web import SECURITY_HEADERS, pwa_routes
 
 logging.basicConfig(level=get_settings().log_level.upper())
 # MCP/SSE/HTTP client libraries log request details at DEBUG (tool arguments, results); keep
@@ -50,11 +52,26 @@ app = FastAPI(
 app.include_router(routes_hae.router)
 app.include_router(routes_checkin.router)
 app.include_router(routes_coach.router)
+app.include_router(routes_auth.router)
+app.include_router(routes_today.router)
+app.include_router(routes_trends.router)
+app.include_router(routes_plan.router)
+app.include_router(routes_data.router)
 
 # MCP at /mcp (exact path and every sub-path), authenticated inside ``mcp_app`` (Bearer MCP_TOKEN).
 # A Mount alone would redirect "/mcp" to "/mcp/" (307), which breaks POST clients.
 app.router.routes.append(Route("/mcp", endpoint=mcp_app, methods=None))
 app.router.routes.append(Mount("/mcp", app=mcp_app))
+
+
+@app.middleware("http")
+async def security_headers(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    response = await call_next(request)
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    return response
 
 
 @app.get("/health")
@@ -66,3 +83,7 @@ def health(session: Annotated[Session, Depends(get_session)]) -> JSONResponse:
         logger.warning("health check: database ping failed")
         return JSONResponse(status_code=503, content={"status": "degraded", "db": "error"})
     return JSONResponse(status_code=200, content={"status": "ok", "db": "ok"})
+
+
+# The PWA catch-all must be the last route (it only answers paths no other route handled).
+app.router.routes.extend(pwa_routes)

@@ -33,6 +33,21 @@ CHAT_MAX_BYTES = 8192
 _chat_lock = threading.Lock()
 
 
+def try_acquire_chat() -> bool:
+    """Take the process-wide coach lock without waiting (chat and briefing share it)."""
+    return _chat_lock.acquire(blocking=False)
+
+
+def release_chat() -> None:
+    """Release the coach lock taken with ``try_acquire_chat``."""
+    _chat_lock.release()
+
+
+def chat_busy() -> bool:
+    """True while a chat or briefing holds the coach lock."""
+    return _chat_lock.locked()
+
+
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
 
@@ -107,14 +122,14 @@ async def post_chat(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=[{"loc": e["loc"], "msg": e["msg"], "type": e["type"]} for e in exc.errors()],
         ) from None
-    if not _chat_lock.acquire(blocking=False):
+    if not try_acquire_chat():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="chat already running")
     try:
         events = run_chat(
             SessionLocal, client, body.message, datetime.now(UTC), get_settings().coach_model
         )
     except BaseException:
-        _chat_lock.release()
+        release_chat()
         raise
     out, cancel = _start_worker(events)  # releases the lock itself on every path
     return StreamingResponse(
@@ -138,7 +153,7 @@ def get_chat(
 
 @router.delete("/chat", status_code=status.HTTP_204_NO_CONTENT)
 def delete_chat(session: Annotated[Session, Depends(get_session)]) -> Response:
-    if _chat_lock.locked():
+    if chat_busy():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="chat already running")
     session.execute(delete(ChatMessage))
     session.commit()

@@ -5,12 +5,15 @@ name: baseline
 services:
   api:
     build:
-      context: ../server
+      # Repo root: the image also builds the PWA from web/ (server/Dockerfile, multi-stage).
+      context: ..
+      dockerfile: server/Dockerfile
     image: baseline-api:local
     platform: linux/amd64
     env_file:
       - path: .env
         required: false
+    # All settings (incl. APP_PASSWORD_HASH, SESSION_SECRET, API_TOKEN, WEB_DIST_DIR) come from .env.
     volumes:
       - api-data:/data
     ports:
@@ -26,7 +29,7 @@ services:
     cap_drop:
       - ALL
 
-  # web: static PWA build, follows in M5 (served by api or Caddy, brief §4).
+  # The PWA is built into the api image (/app/web) and served by the api at `/`.
 
   # ntfy server, Docker usage: https://docs.ntfy.sh/install/#docker
   ntfy:

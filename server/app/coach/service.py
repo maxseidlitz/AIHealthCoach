@@ -63,21 +63,33 @@ def _history(session: Session) -> list[dict[str, Any]]:
     return messages
 
 
-def _reserve_call(session: Session, now: datetime) -> bool:
+def daily_limit(session: Session) -> int:
+    """Configured maximum of Anthropic calls per local day (fallback: the default)."""
+    limit = get_setting(session, "llm_daily_limit")
+    if isinstance(limit, bool) or not isinstance(limit, int):
+        return DEFAULT_DAILY_LIMIT
+    return limit
+
+
+def calls_today(session: Session, now: datetime) -> int:
+    """Anthropic calls counted so far for the local day of ``now``."""
+    today = now.astimezone(tz()).date().isoformat()
+    usage = get_setting(session, LLM_USAGE_KEY, None)
+    if isinstance(usage, dict) and usage.get("date") == today:
+        raw = usage.get("count")
+        return raw if isinstance(raw, int) and not isinstance(raw, bool) else 0
+    return 0
+
+
+def reserve_call(session: Session, now: datetime) -> bool:
     """Count one Anthropic call for today (local date); False if the daily limit is reached.
 
     The read-modify-write counter is race-free only with a single worker process (the chat
     lock in routes.py is process-local, too).
     """
     today = now.astimezone(tz()).date().isoformat()
-    limit = get_setting(session, "llm_daily_limit")
-    if isinstance(limit, bool) or not isinstance(limit, int):
-        limit = DEFAULT_DAILY_LIMIT
-    usage = get_setting(session, LLM_USAGE_KEY, None)
-    count = 0
-    if isinstance(usage, dict) and usage.get("date") == today:
-        raw = usage.get("count")
-        count = raw if isinstance(raw, int) and not isinstance(raw, bool) else 0
+    limit = daily_limit(session)
+    count = calls_today(session, now)
     if count >= limit:
         return False
     set_setting(session, LLM_USAGE_KEY, {"date": today, "count": count + 1})
@@ -146,7 +158,7 @@ def _run(
     has_text = False
 
     for round_no in range(MAX_TOOL_ROUNDS + 1):
-        if not _reserve_call(session, now):
+        if not reserve_call(session, now):
             _store(session, "assistant", LIMIT_MESSAGE, now, executed)
             yield {"type": "text", "delta": LIMIT_MESSAGE}
             yield {"type": "done"}
@@ -157,9 +169,13 @@ def _run(
             "system": system,
             "messages": messages,
         }
-        # After the last tool round the model must answer without tools.
-        if round_no < MAX_TOOL_ROUNDS:
-            kwargs["tools"] = tools
+        # The API requires ``tools`` whenever messages contain tool_use/tool_result blocks. After
+        # the last tool round the same tools stay (stable cache prefix) but ``tool_choice`` none
+        # forces a plain answer.
+        # https://docs.claude.com/en/agents-and-tools/tool-use/implement-tool-use#controlling-claudes-output
+        kwargs["tools"] = tools
+        if round_no >= MAX_TOOL_ROUNDS:
+            kwargs["tool_choice"] = {"type": "none"}
         text_parts: list[str] = []
         with client.messages.stream(**kwargs) as stream:
             for delta in stream.text_stream:
@@ -184,15 +200,20 @@ def _run(
             yield {"type": "tool", "name": use.name}
             args = use.input if isinstance(use.input, dict) else {}
             executed.append({"name": use.name, "arguments": args})
-            results.append(_execute(session, use.id, use.name, args, now))
+            results.append(execute_tool(session, use.id, use.name, args, now))
         messages.append({"role": "user", "content": results})
 
 
-def _execute(
-    session: Session, tool_use_id: str, name: str, args: dict[str, Any], now: datetime
+def execute_tool(
+    session: Session,
+    tool_use_id: str,
+    name: str,
+    args: dict[str, Any],
+    now: datetime,
+    allow_writes: bool = True,
 ) -> dict[str, Any]:
     try:
-        output = call_tool(session, name, args, now, allow_writes=True)
+        output = call_tool(session, name, args, now, allow_writes=allow_writes)
         session.commit()
         return {
             "type": "tool_result",

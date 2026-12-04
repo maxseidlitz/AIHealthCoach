@@ -1,0 +1,27 @@
+# Build context is the repo root (server/Dockerfile). Allowlist: only what the Dockerfile COPYs.
+*
+!server/pyproject.toml
+!server/uv.lock
+!server/alembic.ini
+!server/alembic
+!server/app
+!server/scripts
+!server/docker-entrypoint.sh
+!web
+# Never in the context (also inside the allowed trees)
+**/__pycache__
+**/*.pyc
+**/node_modules
+web/dist
+web/e2e
+**/.env
+**/*.env
+**/*.db
+**/*.sqlite
+**/*.sqlite3
+**/*.db-wal
+**/*.db-shm
+**/*.db-journal
+**/*.bak
+**/*.db.gz
+**/data

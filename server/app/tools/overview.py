@@ -37,6 +37,15 @@ class OverviewInput(ToolInput):
 
 
 def get_overview(session: Session, args: OverviewInput, now: datetime) -> dict[str, Any]:
+    # Fail closed (see app.tools.settings.flag_enabled).
+    return build_overview(session, now, shared=daily_data_shared(session))
+
+
+def build_overview(session: Session, now: datetime, *, shared: bool) -> dict[str, Any]:
+    """The overview dict; ``shared=False`` omits the raw per-day values (AI tool lock).
+
+    The PWA reads it with ``shared=True``: the lock only restricts what the AI may see.
+    """
     zone = tz()
     today = today_of(now)
     rows = summaries(session, lookback(today), today)
@@ -60,7 +69,6 @@ def get_overview(session: Session, args: OverviewInput, now: datetime) -> dict[s
     ).first()
     goal = session.get(CoachMemory, "goal")
 
-    shared = daily_data_shared(session)  # fail closed (see app.tools.settings.flag_enabled)
     out: dict[str, Any] = {
         "date": today.isoformat(),
         "locked": not shared,
