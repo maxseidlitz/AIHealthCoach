@@ -6,7 +6,8 @@ import { errorMessage } from "../errors";
 import { fmtDateTime, fmtNum } from "../format";
 import { useAsync, type ChatState } from "../hooks";
 import { currentPushState, disablePush, enablePush, type PushState } from "../push";
-import type { MemoryItem, Settings } from "../types";
+import { DEFAULT_QUIET_HOURS, pushTestError, pushTestMessage, validateQuietHours } from "../quiet";
+import type { MemoryItem, QuietHours, Settings } from "../types";
 
 function Share({ s, onChange }: { s: Settings; onChange: (s: Settings) => void }): ReactNode {
   const [goal, setGoal] = useState(s.goal);
@@ -42,6 +43,43 @@ function Share({ s, onChange }: { s: Settings; onChange: (s: Settings) => void }
         <input type="checkbox" id="demo" checked={s.demo_measure} onChange={(e) => void put({ demo_measure: e.target.checked })} />
       </label>
       <div className="lbl">KI-Aufrufe heute: {s.llm_calls_today} von {s.llm_daily_limit}</div>
+      {err && <div className="err" role="alert">{err}</div>}
+    </section>
+  );
+}
+
+function QuietHoursCard({ s, onChange }: { s: Settings; onChange: (s: Settings) => void }): ReactNode {
+  const saved = s.quiet_hours ?? DEFAULT_QUIET_HOURS;
+  const [q, setQ] = useState<QuietHours>(saved);
+  const [err, setErr] = useState("");
+  const edit = async (next: QuietHours): Promise<void> => {
+    setQ(next);
+    const bad = validateQuietHours(next);
+    if (bad) {
+      setErr(bad);
+      return;
+    }
+    setErr("");
+    const prev = s;
+    onChange({ ...s, quiet_hours: next }); // optimistic
+    try {
+      onChange(await api.putSettings({ quiet_hours: next }));
+    } catch (e) {
+      onChange(prev);
+      setQ(prev.quiet_hours ?? DEFAULT_QUIET_HOURS);
+      setErr(errorMessage(e));
+    }
+  };
+  return (
+    <section className="g card" id="quiet">
+      <h2>Ruhezeit</h2>
+      <div className="lbl">In dieser Zeit sendet Baseline keine Push-Benachrichtigungen.</div>
+      <div className="row" style={{ flexWrap: "wrap" }}>
+        <label className="lbl" htmlFor="quietStart">Von</label>
+        <input type="time" id="quietStart" value={q.start} onChange={(e) => void edit({ ...q, start: e.target.value })} />
+        <label className="lbl" htmlFor="quietEnd">Bis</label>
+        <input type="time" id="quietEnd" value={q.end} onChange={(e) => void edit({ ...q, end: e.target.value })} />
+      </div>
       {err && <div className="err" role="alert">{err}</div>}
     </section>
   );
@@ -85,6 +123,7 @@ function PushCard(): ReactNode {
   const [state, setState] = useState<PushState | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [test, setTest] = useState<{ kind: "ok" | "warn"; text: string } | null>(null);
   useEffect(() => {
     void currentPushState().then(setState);
   }, []);
@@ -95,6 +134,17 @@ function PushCard(): ReactNode {
       setState(state === "on" ? await disablePush() : await enablePush());
     } catch (e) {
       setErr(errorMessage(e));
+    }
+    setBusy(false);
+  };
+  const sendTest = async (): Promise<void> => {
+    setBusy(true);
+    setErr("");
+    setTest(null);
+    try {
+      setTest(pushTestMessage(await api.pushTest()));
+    } catch (e) {
+      setErr(pushTestError(e));
     }
     setBusy(false);
   };
@@ -117,6 +167,16 @@ function PushCard(): ReactNode {
         </div>
       )}
       {state === "on" && <div className="ok">Push ist aktiv.</div>}
+      {state === "on" && (
+        <div className="row">
+          <button className="btn gl" id="pushTest" disabled={busy} onClick={() => void sendTest()}>Test-Push senden</button>
+        </div>
+      )}
+      {test && (
+        <div className={test.kind === "ok" ? "ok" : undefined} style={test.kind === "warn" ? { fontSize: 14, color: "var(--amber)" } : undefined} role="status">
+          {test.text}
+        </div>
+      )}
       {err && <div className="err" role="alert">{err}</div>}
     </section>
   );
@@ -165,6 +225,7 @@ export function Daten({ chat, onLogout }: { chat: ChatState; onLogout: () => voi
       </section>
 
       <PushCard />
+      <QuietHoursCard s={settings.data} onChange={settings.set} />
 
       <section className="g card">
         <h2>Agent-Aktivität</h2>

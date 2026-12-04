@@ -80,6 +80,16 @@ describe("sw.js notificationclick", () => {
     expect(c.navigate).toHaveBeenCalledWith("/#/plans");
     expect(openWindow).not.toHaveBeenCalled();
   });
+  it("navigates an open window to a hash target like /#coach", async () => {
+    const c: FakeClient = { focus: vi.fn(() => Promise.resolve(c)), navigate: vi.fn(() => Promise.resolve(null)), postMessage: vi.fn() };
+    await click([c], "/#coach").done;
+    expect(c.navigate).toHaveBeenCalledWith("/#coach");
+  });
+  it("opens a new window with the hash target", async () => {
+    const { done, openWindow } = click([], `${ORIGIN}/#heute`);
+    await done;
+    expect(openWindow).toHaveBeenCalledWith("/#heute");
+  });
   it("posts a message when navigate is unavailable or fails", async () => {
     const noNav: FakeClient = { focus: vi.fn(() => Promise.resolve(noNav)), postMessage: vi.fn() };
     await click([noNav], "/x").done;

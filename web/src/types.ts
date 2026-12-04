@@ -101,7 +101,19 @@ export interface PlanItem {
   created_by: string;
 }
 
+export interface QuietHours {
+  start: string; // "HH:MM"
+  end: string; // "HH:MM"
+}
+
+export interface PushTestResult {
+  sent_webpush: number;
+  sent_ntfy: number;
+  suppressed_quiet: boolean;
+}
+
 export interface Settings {
+  quiet_hours?: QuietHours;
   share_daily_data: boolean;
   goal: string;
   demo_measure: boolean;

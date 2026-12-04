@@ -7,6 +7,8 @@ import type {
   Overview,
   PlanItem,
   PushSubscriptionIn,
+  PushTestResult,
+  QuietHours,
   Settings,
   Status,
   Trend,
@@ -101,7 +103,7 @@ export const api = {
     request<PlanItem>("PATCH", `/api/plan/${id}`, { done }),
   deletePlan: (id: number) => request<void>("DELETE", `/api/plan/${id}`),
   settings: () => request<Settings>("GET", "/api/settings"),
-  putSettings: (s: Partial<Pick<Settings, "share_daily_data" | "goal" | "demo_measure">>) =>
+  putSettings: (s: Partial<Pick<Settings, "share_daily_data" | "goal" | "demo_measure">> & { quiet_hours?: QuietHours }) =>
     request<Settings>("PUT", "/api/settings", s),
   memory: () => request<MemoryItem[]>("GET", "/api/memory"),
   putMemory: (key: string, value: string) =>
@@ -113,6 +115,7 @@ export const api = {
   clearChat: () => request<void>("DELETE", "/api/chat"),
   pushKey: () => request<{ key: string }>("GET", "/api/push/public-key"),
   pushSubscribe: (s: PushSubscriptionIn) => request<void>("POST", "/api/push/subscribe", s),
+  pushTest: () => request<PushTestResult>("POST", "/api/push/test"),
   pushUnsubscribe: (endpoint: string) =>
     request<void>("DELETE", "/api/push/subscribe", { endpoint }),
 };
