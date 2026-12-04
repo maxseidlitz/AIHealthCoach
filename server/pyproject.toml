@@ -20,6 +20,9 @@ dependencies = [
     "argon2-cffi==25.1.0",
     "apscheduler==3.11.3",
     "pywebpush==2.5.0",
+    # Direct imports: httpx in notify/ntfy.py, requests in notify/ssrf.py (pywebpush session).
+    "httpx==0.29.0",
+    "requests==2.34.2",
 ]
 
 [dependency-groups]
@@ -28,7 +31,6 @@ dev = [
     "pytest-cov==7.1.0",
     "ruff==0.17.6",
     "mypy==2.4.1",
-    "httpx==0.29.0",
     "radicale==3.9.2",
 ]
 
