@@ -1,6 +1,7 @@
 """FastAPI application and route registration."""
 
 import logging
+import os
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Annotated
@@ -12,7 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.routing import Mount, Route
 
-from app.agent.scheduler import build_scheduler
+from app.agent.scheduler import build_scheduler, stop_scheduler
 from app.api import routes_auth, routes_data, routes_plan, routes_today, routes_trends
 from app.coach import routes as routes_coach
 from app.coach.client import build_client_or_none
@@ -35,10 +36,24 @@ _docs_enabled = get_settings().demo_mode
 mcp_app = create_mcp_app()
 
 
+def _warn_multiple_workers() -> None:
+    """Scheduler, coach lock and LLM counter assume exactly one worker process (ADR 0005)."""
+    try:
+        workers = int(os.environ.get("WEB_CONCURRENCY", "1"))
+    except ValueError:
+        return
+    if workers > 1:
+        logger.warning(
+            "WEB_CONCURRENCY=%d: Baseline needs exactly one worker (duplicate jobs, wrong limits)",
+            workers,
+        )
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     # The MCP session manager must run for as long as the API serves (mcp_server.McpApp.run).
     scheduler = None
+    _warn_multiple_workers()
     if get_settings().scheduler_enabled:
         # ADR 0005: background jobs run in a thread pool of this single process.
         scheduler = build_scheduler(SessionLocal, build_client_or_none)
@@ -49,7 +64,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
             yield
     finally:
         if scheduler is not None:
-            scheduler.shutdown(wait=False)
+            stop_scheduler(scheduler)
 
 
 app = FastAPI(

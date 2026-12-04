@@ -10,6 +10,7 @@ Jobs are registered at start, there is no persistent job store (state lives in t
 from __future__ import annotations
 
 import logging
+import threading
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -43,6 +44,27 @@ def _on_event(event: JobEvent) -> None:
         return
     exc = getattr(event, "exception", None)
     logger.error("scheduler: job %s failed (%s)", event.job_id, type(exc).__name__)
+
+
+SHUTDOWN_TIMEOUT_SECONDS = 30.0
+
+
+def stop_scheduler(
+    scheduler: BackgroundScheduler, timeout: float = SHUTDOWN_TIMEOUT_SECONDS
+) -> bool:
+    """Stop the scheduler and give running jobs up to ``timeout`` s to finish (ADR 0005).
+
+    ``shutdown(wait=True)`` could block as long as a 180 s agent task; it runs in a helper thread
+    that is joined with a timeout. Returns False if jobs were still running afterwards (they are
+    abandoned: a job's failure only ends up in ``agent_log`` as an error).
+    """
+    stopper = threading.Thread(target=scheduler.shutdown, kwargs={"wait": True}, daemon=True)
+    stopper.start()
+    stopper.join(timeout)
+    if stopper.is_alive():
+        logger.warning("scheduler: jobs still running after %.0f s, shutting down anyway", timeout)
+        return False
+    return True
 
 
 def build_scheduler(
@@ -94,9 +116,9 @@ def build_scheduler(
     def purge() -> None:
         jobs.job_purge_raw(session_factory, clock())
 
-    # Briefing check every 15 min 04:00-07:45 plus a final run at 08:00 (runs without sleep data).
-    add(morning, "morning_briefing", cron(hour="4-7", minute="*/15"))
-    add(morning, "morning_briefing_final", cron(hour=8, minute=0))
+    # Briefing check every 15 min 04:00-11:45 (idempotent via ``already_done``): it waits for sleep
+    # data until 08:00, runs without it afterwards, and catches up runs missed by a restart.
+    add(morning, "morning_briefing", cron(hour="4-11", minute="*/15"))
     add(rules, "rules_hourly", cron(hour="7-22", minute=5))
     add(expire, "expire_checks", cron(minute=20))
     add(weekly, "weekly_review", cron(day_of_week="sun", hour=18, minute=0))

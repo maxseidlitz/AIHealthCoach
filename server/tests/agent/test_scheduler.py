@@ -1,6 +1,6 @@
 """F7 (plan M6, brief §11): APScheduler wiring in the FastAPI lifespan.
 
-Plan "Jobs & Zeiten" (all local Europe/Berlin): ``morning_briefing_check`` every 15 min 04:00-08:00;
+Plan "Jobs & Zeiten" (all local Europe/Berlin): ``morning_briefing_check`` every 15 min 04:00-12:00;
 ``rules_hourly`` hourly 07:00-22:00 at minute 5; ``expire_checks`` hourly at minute 20;
 ``weekly_review`` Sunday 18:00; ``backup`` daily 03:00; ``caldav_sync`` every 15 min; ``purge_raw``
 daily 03:30. ``max_instances=1``, ``coalesce``, a failing job must not stop the scheduler,
@@ -149,15 +149,15 @@ def test_all_jobs_are_single_instance_and_coalescing(started: Any) -> None:
 # --- triggers -------------------------------------------------------------------------------------
 
 
-def test_morning_briefing_check_every_15_minutes_from_0400_to_0800(started: Any) -> None:
+def test_morning_briefing_check_every_15_minutes_from_0400_to_1200(started: Any) -> None:
     found: list[datetime] = []
     for job in find_jobs(started, "morning"):
         found += fire_times(job, MONDAY, MONDAY + timedelta(days=1))
     times = hm(sorted(found))
-    grid = [(h, m) for h in range(4, 8) for m in (0, 15, 30, 45)] + [(8, 0)]
-    assert set(grid) <= set(times)
-    assert all(t >= (4, 0) for t in times), "nothing before 04:00"
-    assert all(t[0] <= 8 for t in times), "nothing after the 08:xx window"
+    # Spec change (fix round 1): catch-up window until 12:00, no separate 08:00 job.
+    grid = [(h, m) for h in range(4, 12) for m in (0, 15, 30, 45)]
+    assert sorted(times) == grid
+    assert len(find_jobs(started, "morning")) == 1
 
 
 def test_rules_hourly_runs_at_minute_5_from_07_to_22(started: Any) -> None:
