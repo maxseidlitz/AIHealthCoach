@@ -45,6 +45,14 @@ NTFY_TOKEN=tk_…
 
 Die ntfy-App abonniert das Topic. Gesendet wird `POST {NTFY_URL}/{NTFY_TOPIC}` mit `Authorization: Bearer …` ([API](https://docs.ntfy.sh/publish/)).
 
+### Was im Push steht
+
+Der Push-Body enthält den ersten Satz von Briefing bzw. Follow-up (Gesundheitsbezug möglich). Bei Web Push ist die Nachricht Ende-zu-Ende verschlüsselt ([RFC 8291](https://www.rfc-editor.org/rfc/rfc8291)) und auf dem Sperrbildschirm sichtbar. Bei ntfy liegt sie im Klartext im ntfy-Cache (Server) und ebenfalls auf dem Sperrbildschirm. Wer das nicht möchte, nutzt nur Web Push. Der ntfy-Client ignoriert Proxy-Umgebungsvariablen; geht das Token per `http://` an einen anderen Host als `ntfy`/`localhost`/`127.0.0.1`, steht eine Warnung im Log (nur `https` oder der interne Compose-Dienst verwenden).
+
 ## 3. Quiet Hours
 
 Unter „Daten“ oder per `PUT /api/settings` mit `{"quiet_hours": {"start": "22:00", "end": "07:00"}}` (`HH:MM`, Start ≠ Ende, lokale Zeit laut `TIMEZONE`; Fenster über Mitternacht sind erlaubt). `POST /api/push/test` umgeht die Quiet Hours nicht und ist auf einen Aufruf je 10 s begrenzt.
+
+## 4. Backups
+
+Der Job `backup` schreibt täglich um 03:00 nach `/data/backups/baseline-YYYYMMDD.db` (0600, 14 Kopien). Das Verzeichnis liegt im selben Volume wie die Datenbank: ein Volume-Verlust trifft beide. Für echten Schutz ein Off-Volume-Ziel einrichten (Bind-Mount eines anderen Datenträgers auf `/data/backups` oder eine regelmäßige Kopie, z. B. per `rsync` auf ein verschlüsseltes Medium). Die 14 Kopien sind unverschlüsselt und enthalten alle Gesundheitsdaten; Zugriff und Ziel entsprechend schützen.
