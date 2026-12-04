@@ -43,7 +43,7 @@ def mark_performed(session: Session, check: HealthCheck, now: datetime) -> None:
 
 
 def expire_checks(session: Session, day_start: datetime) -> None:
-    """Set open, never performed checks that were due before ``day_start`` to ``expired``. Commits."""
+    """Expire open checks due before ``day_start`` that were never performed. Commits."""
     open_checks = session.scalars(select(HealthCheck).where(HealthCheck.status == "open")).all()
     changed = False
     for check in open_checks:

@@ -4,7 +4,8 @@ Contract: setting ``web_dist_dir`` (env ``WEB_DIST_DIR``, default ``/app/web``, 
 do not serve). ``/`` and unknown paths outside ``/api``, ``/mcp``, ``/ingest``, ``/health`` ->
 ``index.html`` (SPA fallback); ``/assets/*`` long cache; ``index.html`` and ``sw.js`` ``no-cache``.
 Headers: ``Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'
-'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'``, ``X-Content-Type-Options: nosniff``,
+'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none';
+form-action 'self'``, ``X-Content-Type-Options: nosniff``, ``X-Frame-Options: DENY``,
 ``Referrer-Policy: no-referrer``.
 
 The dist directory is a synthetic tmp directory. Because the mount may be created at import

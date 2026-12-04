@@ -2,7 +2,8 @@
 
 Plan M4 "Tool-Loop": handlers via ``call_tool(..., allow_writes=True)``; ``ToolError`` ->
 ``tool_result`` with ``is_error=true`` and ``str(error)``; unexpected exception -> generic error
-text, log only tool name + exception type; after 8 rounds one last call with the same ``tools`` and ``tool_choice`` none;
+text, log only tool name + exception type; after 8 rounds one last call with the same ``tools``
+and ``tool_choice`` none;
 write tools are committed after each successful tool round; ``tool_calls_json`` of the stored
 assistant message holds ``[{"name", "arguments"}]`` only.
 """
