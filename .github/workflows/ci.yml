@@ -64,3 +64,27 @@ jobs:
       - name: Container logs
         if: failure()
         run: docker logs api || true
+
+  ios:
+    # Evidence for "builds for the iOS simulator" (M7 G3/G5). Needs macOS: Xcode is not available on Linux runners.
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: BaselineCore tests
+        working-directory: ios/BaselineSync/Core
+        run: swift test
+      - name: Generate Xcode project
+        working-directory: ios/BaselineSync
+        run: xcodegen generate
+      - name: Build app (iOS Simulator, unsigned)
+        working-directory: ios/BaselineSync
+        run: |
+          set -o pipefail
+          xcodebuild -project BaselineSync.xcodeproj -scheme BaselineSync \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build > xcodebuild.log 2>&1 || { tail -n 200 xcodebuild.log; exit 1; }
+          tail -n 20 xcodebuild.log
