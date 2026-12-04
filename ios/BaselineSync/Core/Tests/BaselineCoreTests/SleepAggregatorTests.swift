@@ -17,7 +17,7 @@ final class SleepAggregatorTests: XCTestCase {
         let out = SleepAggregator.aggregate(segs.shuffled())
         XCTAssertEqual(out.count, 1)
         let s = out[0]
-        XCTAssertEqual(s.uuid, "c1")
+        XCTAssertEqual(s.uuid, "sleep-\(Int(date("2026-12-03T23:00:00Z").timeIntervalSince1970))")
         XCTAssertEqual(s.start, date("2026-12-03T23:00:00Z"))
         XCTAssertEqual(s.end, date("2026-12-04T03:40:00Z"))
         XCTAssertEqual([s.coreMin, s.deepMin, s.remMin, s.awakeMin], [120, 60, 60, 10])
@@ -31,11 +31,11 @@ final class SleepAggregatorTests: XCTestCase {
             seg("nap", "2026-12-04T13:00:00Z", "2026-12-04T13:40:00Z", .core),  // gap 6.5 h -> new
         ]
         let out = SleepAggregator.aggregate(segs)
-        XCTAssertEqual(out.map(\.uuid), ["n1", "nap"])
+        XCTAssertEqual(out.count, 2)
         XCTAssertEqual(out[0].asleepMin, 360 + 30)
         XCTAssertEqual(out[1].asleepMin, 40)
         let split = SleepAggregator.aggregate(segs, maxGap: 30 * 60)
-        XCTAssertEqual(split.map(\.uuid), ["n1", "n2", "nap"])
+        XCTAssertEqual(split.count, 3)
     }
 
     func testInBedIgnoredAndOverlapsNotDoubleCounted() {
@@ -58,9 +58,26 @@ final class SleepAggregatorTests: XCTestCase {
         XCTAssertTrue(SleepAggregator.aggregate(onlyAwake).isEmpty)
     }
 
-    func testFirstSegmentTieBrokenByUUID() {
-        let segs = [seg("b", "2026-12-04T01:00:00Z", "2026-12-04T02:00:00Z", .core),
-                    seg("a", "2026-12-04T01:00:00Z", "2026-12-04T02:00:00Z", .deep)]
-        XCTAssertEqual(SleepAggregator.aggregate(segs).first?.uuid, "a")
+    func testIdIsStableWhenLaterSegmentsAreAdded() {
+        let base = [seg("a", "2026-12-03T23:00:00Z", "2026-12-04T01:00:00Z", .core)]
+        let more = base + [seg("b", "2026-12-04T01:00:00Z", "2026-12-04T05:00:00Z", .deep)]
+        XCTAssertEqual(SleepAggregator.aggregate(base).first?.uuid, SleepAggregator.aggregate(more).first?.uuid)
+        XCTAssertEqual(SleepAggregator.sessionID(start: date("2026-12-03T23:00:00Z")), "sleep-1796338800")
+    }
+
+    func testSessionsNeverExceed24Hours() {
+        // 30 hours of back-to-back 1 h segments -> split, each session <= 24 h.
+        var segs: [SleepSegment] = []
+        let start = date("2026-12-01T00:00:00Z")
+        for i in 0..<30 {
+            let a = start.addingTimeInterval(Double(i) * 3600), b = a.addingTimeInterval(3600)
+            segs.append(SleepSegment(uuid: "s\(i)", start: a, end: b, stage: .core))
+        }
+        let out = SleepAggregator.aggregate(segs)
+        XCTAssertEqual(out.count, 2)
+        XCTAssertTrue(out.allSatisfy { $0.end.timeIntervalSince($0.start) <= 24 * 3600 })
+        XCTAssertEqual(out.map(\.asleepMin).reduce(0, +), 30 * 60)
+        // A single segment longer than 24 h is dropped.
+        XCTAssertTrue(SleepAggregator.aggregate([seg("x", "2026-12-01T00:00:00Z", "2026-12-02T01:00:00Z", .core)]).isEmpty)
     }
 }

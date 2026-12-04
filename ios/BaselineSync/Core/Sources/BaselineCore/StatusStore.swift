@@ -8,6 +8,7 @@ public enum SyncFailure: String, Codable, Equatable {
     case rejected
     case healthKit
     case notConfigured
+    case internalError
 }
 
 public struct StreamStatus: Codable, Equatable {
@@ -16,8 +17,14 @@ public struct StreamStatus: Codable, Equatable {
     public var lastFailure: SyncFailure?
     /// Number of entries sent in the last successful run (a count, not a health value).
     public var lastCount: Int?
+    /// Entries the server rejected one by one and that were skipped (a count, never a value).
+    public var skippedTotal: Int?
 
-    public init(lastSuccess: Date? = nil, lastAttempt: Date? = nil, lastFailure: SyncFailure? = nil, lastCount: Int? = nil) {
+    public init(
+        lastSuccess: Date? = nil, lastAttempt: Date? = nil, lastFailure: SyncFailure? = nil,
+        lastCount: Int? = nil, skippedTotal: Int? = nil
+    ) {
+        self.skippedTotal = skippedTotal
         self.lastSuccess = lastSuccess
         self.lastAttempt = lastAttempt
         self.lastFailure = lastFailure
@@ -55,8 +62,9 @@ public final class StatusStore {
         return status
     }
 
-    public func recordSuccess(stream: String, at date: Date, count: Int) {
+    public func recordSuccess(stream: String, at date: Date, count: Int, skipped: Int = 0) {
         mutate(stream) {
+            if skipped > 0 { $0.skippedTotal = ($0.skippedTotal ?? 0) + skipped }
             $0.lastSuccess = date
             $0.lastAttempt = date
             $0.lastFailure = nil

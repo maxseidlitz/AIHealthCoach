@@ -52,7 +52,7 @@ final class UploaderTests: XCTestCase {
     private func makeUploader() -> URLSessionUploader {
         let cfg = URLSessionConfiguration.ephemeral
         cfg.protocolClasses = [MockURLProtocol.self]
-        return URLSessionUploader(session: URLSession(configuration: cfg), timeout: 5)
+        return URLSessionUploader(configuration: cfg, timeout: 5)
     }
 
     private let config = try! ServerConfig.validate(urlString: "https://baseline.example", token: "secret-token")
@@ -77,7 +77,7 @@ final class UploaderTests: XCTestCase {
             (200, .success), (202, .success),
             (400, .permanentFailure(statusCode: 400)), (401, .permanentFailure(statusCode: 401)),
             (403, .permanentFailure(statusCode: 403)), (413, .permanentFailure(statusCode: 413)),
-            (422, .permanentFailure(statusCode: 422)),
+            (422, .permanentFailure(statusCode: 422)), (302, .permanentFailure(statusCode: 302)),
             (429, .retry(statusCode: 429)), (500, .retry(statusCode: 500)),
             (503, .retry(statusCode: 503)), (404, .retry(statusCode: 404)),
         ]
@@ -93,6 +93,23 @@ final class UploaderTests: XCTestCase {
         let r = await makeUploader().upload(Payload(samples: [sample(1)]), config: config)
         XCTAssertEqual(r, .retry(statusCode: nil))
         XCTAssertEqual(r.failure, .network)
+    }
+
+    func testNonEncodablePayloadIsLocalErrorWithoutRequest() async {
+        MockURLProtocol.reset { _ in (202, Data()) }
+        var bad = sample(1)
+        bad.value = .nan
+        let r = await makeUploader().upload(Payload(samples: [bad]), config: config)
+        XCTAssertEqual(r, .localError)
+        XCTAssertEqual(r.failure, .internalError)
+        XCTAssertTrue(MockURLProtocol.captured.isEmpty)
+    }
+
+    func testRedirectIsNotFollowed() async {
+        MockURLProtocol.reset { _ in (302, Data()) }
+        let r = await makeUploader().upload(Payload(samples: [sample(1)]), config: config)
+        XCTAssertEqual(r, .permanentFailure(statusCode: 302))
+        XCTAssertEqual(MockURLProtocol.captured.count, 1)
     }
 
     func testFailureCategories() {
