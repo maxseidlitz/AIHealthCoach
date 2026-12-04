@@ -22,6 +22,7 @@ from app.config import get_settings
 log = logging.getLogger(__name__)
 
 TIMEOUT_SECONDS = 10.0
+PLAIN_HTTP_HOSTS = ("ntfy", "localhost", "127.0.0.1")
 
 
 def ntfy_configured() -> bool:
@@ -49,8 +50,13 @@ def send_ntfy(title: str, body: str) -> int:
     headers = {"Title": _header_value(title)}
     if settings.ntfy_token is not None and settings.ntfy_token.get_secret_value():
         headers["Authorization"] = f"Bearer {settings.ntfy_token.get_secret_value()}"
+        parts = urlsplit(base)
+        if parts.scheme == "http" and parts.hostname not in PLAIN_HTTP_HOSTS:
+            log.warning("ntfy token is sent over plain http to a non-local host")
     try:
-        with httpx.Client(timeout=TIMEOUT_SECONDS, follow_redirects=False) as client:
+        with httpx.Client(
+            timeout=TIMEOUT_SECONDS, follow_redirects=False, trust_env=False
+        ) as client:
             response = client.post(
                 f"{base}/{quote(settings.ntfy_topic, safe='')}",
                 content=body.encode(),

@@ -173,3 +173,47 @@ def test_failures_and_success_do_not_log_content_url_or_token(
     _send(session, "GEHEIMER-TITEL-4711", "GEHEIMER-TEXT-0815")
     for secret in ("GEHEIMER-TITEL-4711", "GEHEIMER-TEXT-0815", NTFY_TOKEN, NTFY_TOPIC):
         assert secret not in caplog.text
+
+
+# --- fix round 1: transport hardening ---
+
+
+def test_ntfy_ignores_proxy_environment(
+    session: Session, ntfy: None, http: FakeHttp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    created: list[bool] = []
+    original = httpx.Client.__init__
+
+    def spy(self: httpx.Client, *args: Any, **kwargs: Any) -> None:
+        created.append(kwargs.get("trust_env", True))
+        original(self, *args, **kwargs)
+
+    monkeypatch.setattr(httpx.Client, "__init__", spy)
+    _send(session)
+    assert created == [False]
+
+
+@pytest.mark.parametrize(
+    ("url", "warns"),
+    [
+        ("http://ntfy.example.org", True),
+        ("http://192.0.2.7", True),
+        ("http://ntfy", False),
+        ("http://localhost:8080", False),
+        ("http://127.0.0.1", False),
+        ("https://ntfy.example.org", False),
+    ],
+)
+def test_token_over_plain_http_to_a_foreign_host_is_warned(
+    session: Session,
+    http: FakeHttp,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    url: str,
+    warns: bool,
+) -> None:
+    set_env(monkeypatch, ntfy_url=url, ntfy_topic=NTFY_TOPIC, ntfy_token=NTFY_TOKEN)
+    with caplog.at_level(logging.WARNING):
+        _send(session, "GEHEIMER-TITEL", "GEHEIMER-TEXT")
+    assert ("plain http" in caplog.text) is warns
+    assert NTFY_TOKEN not in caplog.text and "GEHEIM" not in caplog.text
