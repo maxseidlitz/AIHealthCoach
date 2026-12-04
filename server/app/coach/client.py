@@ -31,3 +31,10 @@ def get_llm_client() -> anthropic.Anthropic:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="coach not configured"
         )
     return _build_client(value)
+
+
+def build_client_or_none() -> anthropic.Anthropic | None:
+    """The shared client, or ``None`` without ``ANTHROPIC_API_KEY`` (background jobs skip then)."""
+    key = get_settings().anthropic_api_key
+    value = key.get_secret_value() if key is not None else ""
+    return _build_client(value) if value else None

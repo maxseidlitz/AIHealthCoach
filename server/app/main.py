@@ -12,10 +12,12 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.routing import Mount, Route
 
+from app.agent.scheduler import build_scheduler
 from app.api import routes_auth, routes_data, routes_plan, routes_today, routes_trends
 from app.coach import routes as routes_coach
+from app.coach.client import build_client_or_none
 from app.config import get_settings
-from app.db.session import get_session
+from app.db.session import SessionLocal, get_session
 from app.ingest import routes_checkin, routes_hae
 from app.mcp_server import create_mcp_app
 from app.web import SECURITY_HEADERS, pwa_routes
@@ -36,8 +38,18 @@ mcp_app = create_mcp_app()
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     # The MCP session manager must run for as long as the API serves (mcp_server.McpApp.run).
-    async with mcp_app.run():
-        yield
+    scheduler = None
+    if get_settings().scheduler_enabled:
+        # ADR 0005: background jobs run in a thread pool of this single process.
+        scheduler = build_scheduler(SessionLocal, build_client_or_none)
+        scheduler.start()
+        logger.info("agent scheduler started (%d jobs)", len(scheduler.get_jobs()))
+    try:
+        async with mcp_app.run():
+            yield
+    finally:
+        if scheduler is not None:
+            scheduler.shutdown(wait=False)
 
 
 app = FastAPI(

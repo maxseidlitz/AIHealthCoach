@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     # Ingest: maximum accepted request body size in bytes (larger bodies → 413)
     ingest_max_bytes: int = 10_000_000
 
+    # Agent scheduler (ADR 0005): false -> no background jobs (tests, one-off scripts).
+    scheduler_enabled: bool = True
+
     # LLM models
     coach_model: str = "claude-sonnet-5-5"
     cheap_model: str = "claude-haiku-5-5"
