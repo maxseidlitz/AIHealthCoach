@@ -10,12 +10,12 @@
     "icons": "node scripts/make-icons.mjs"
   },
   "dependencies": {
-    "react": "18.3.1",
+    "react": "19.3.1",
     "react-dom": "18.3.1"
   },
   "devDependencies": {
     "@types/node": "22.20.7",
-    "@types/react": "18.3.32",
+    "@types/react": "19.3.3",
     "@types/react-dom": "18.3.7",
     "@vitejs/plugin-react": "4.7.0",
     "typescript": "5.9.3",
