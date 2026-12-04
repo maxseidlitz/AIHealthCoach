@@ -35,6 +35,7 @@ from app.analytics.timeutil import local_day
 from app.config import get_settings
 from app.db.base import Base
 from app.db.models import RawPayload, Sample, SleepSession, Workout
+from app.ingest.dedupe import drop_superseded_rows
 
 logger = logging.getLogger(__name__)
 
@@ -100,7 +101,7 @@ _SEGMENT_FIELD: dict[str, str] = {
     "Asleep": "asleep_only",
     "Unspecified": "asleep_only",
 }
-_UPSERT_CHUNK = 500
+UPSERT_CHUNK = 500
 # Plausible timestamp range: [2000-01-01, now + 2 days].
 _MIN_TIME = datetime(2000, 1, 1, tzinfo=UTC)
 _MAX_FUTURE = timedelta(days=2)
@@ -134,9 +135,14 @@ def _number(value: Any) -> float | None:
     return number if math.isfinite(number) else None
 
 
-def _convert(value: float, factor: float) -> float:
+def convert(value: float, factor: float) -> float:
     """Unit conversion; converted values are rounded to 3 decimals (kJ → kcal noise)."""
     return value if factor == 1.0 else round(value * factor, 3)
+
+
+def is_plausible_time(ts: datetime) -> bool:
+    """Plausibility window shared with the iOS import: [2000-01-01, now + 2 days]."""
+    return _MIN_TIME <= ts <= datetime.now(UTC) + _MAX_FUTURE
 
 
 def parse_time(value: Any) -> datetime | None:
@@ -147,7 +153,7 @@ def parse_time(value: Any) -> datetime | None:
         ts = datetime.strptime(value.strip(), TIME_FORMAT)
         # Implausible timestamps (1970 epoch zero, year 9999) would break UTC conversion
         # and recompute ranges; drop them (counted as skipped by the callers).
-        if ts < _MIN_TIME or ts > datetime.now(UTC) + _MAX_FUTURE:
+        if not is_plausible_time(ts):
             return None
     except (ValueError, OverflowError):
         return None
@@ -228,7 +234,7 @@ def _parse_metric(metric: Mapping[str, Any], out: ParsedPayload, tz: ZoneInfo) -
                 "metric": internal,
                 "start": ts,
                 "end": ts,
-                "value": _convert(value, factor),
+                "value": convert(value, factor),
                 "unit": unit,
                 "source": SOURCE,
                 "source_id": _key(name, _utc_iso(ts), _source_name(point.get("source"))),
@@ -373,7 +379,7 @@ def _parse_workout(workout: Mapping[str, Any], out: ParsedPayload) -> None:
     for key in ("activeEnergyBurned", "activeEnergy"):
         qty = _quantity(workout.get(key))
         if qty is not None and qty[1] in ENERGY_UNITS:
-            energy = _convert(qty[0], ENERGY_UNITS[qty[1]])
+            energy = convert(qty[0], ENERGY_UNITS[qty[1]])
             break
         if qty is not None:
             out.rejected_units.add((f"workout.{key}", qty[1]))
@@ -391,7 +397,7 @@ def _parse_workout(workout: Mapping[str, Any], out: ParsedPayload) -> None:
     dist = _quantity(workout.get("distance"))
     if dist is not None:
         if dist[1] in DISTANCE_UNITS:
-            distance = _convert(dist[0], DISTANCE_UNITS[dist[1]])
+            distance = convert(dist[0], DISTANCE_UNITS[dist[1]])
         else:
             out.rejected_units.add(("workout.distance", dist[1]))
 
@@ -444,7 +450,7 @@ def parse_payload(body: Any, tz: ZoneInfo | None = None) -> ParsedPayload:
     return out
 
 
-def _dedupe(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+def dedupe_rows(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     """Last row per source_id wins (same key twice in one payload)."""
     unique: dict[str, dict[str, Any]] = {}
     for row in rows:
@@ -463,13 +469,13 @@ def _update_value(model: type[Base], excluded: Any, col: str) -> Any:
     return excluded[col]
 
 
-def _upsert(session: Session, model: type[Base], rows: Sequence[dict[str, Any]]) -> None:
+def upsert_rows(session: Session, model: type[Base], rows: Sequence[dict[str, Any]]) -> None:
     """INSERT … ON CONFLICT (source, source_id) DO UPDATE (https://www.sqlite.org/lang_upsert.html)."""
     if not rows:
         return
     update_cols = [c for c in rows[0] if c not in ("source", "source_id")]
-    for i in range(0, len(rows), _UPSERT_CHUNK):
-        stmt = sqlite_insert(model).values(list(rows[i : i + _UPSERT_CHUNK]))
+    for i in range(0, len(rows), UPSERT_CHUNK):
+        stmt = sqlite_insert(model).values(list(rows[i : i + UPSERT_CHUNK]))
         stmt = stmt.on_conflict_do_update(
             index_elements=["source", "source_id"],
             set_={col: _update_value(model, stmt.excluded, col) for col in update_cols},
@@ -477,29 +483,30 @@ def _upsert(session: Session, model: type[Base], rows: Sequence[dict[str, Any]])
         session.execute(stmt)
 
 
-def _stored_days(
+def stored_days(
     session: Session,
     model: type[Base],
     rows: Sequence[dict[str, Any]],
     attr: str,
     tz: ZoneInfo,
+    source: str = SOURCE,
 ) -> set[date]:
-    """Local days of the already stored rows for the ``source_id``s in ``rows``."""
+    """Local days of the already stored ``source`` rows for the ``source_id``s in ``rows``."""
     ids = [r["source_id"] for r in rows]
     column = getattr(model, attr)
     days: set[date] = set()
-    for i in range(0, len(ids), _UPSERT_CHUNK):
+    for i in range(0, len(ids), UPSERT_CHUNK):
         stmt = select(
             column
         ).where(
-            model.source == SOURCE,  # type: ignore[attr-defined]
-            model.source_id.in_(ids[i : i + _UPSERT_CHUNK]),  # type: ignore[attr-defined]
+            model.source == source,  # type: ignore[attr-defined]
+            model.source_id.in_(ids[i : i + UPSERT_CHUNK]),  # type: ignore[attr-defined]
         )
-        days |= {local_day(_aware(v), tz) for v in session.scalars(stmt)}
+        days |= {local_day(aware(v), tz) for v in session.scalars(stmt)}
     return days
 
 
-def _aware(value: datetime) -> datetime:
+def aware(value: datetime) -> datetime:
     return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
 
@@ -515,22 +522,25 @@ def import_hae_payload(session: Session, body: Any) -> set[date]:
     for name, unit in sorted(parsed.rejected_units):
         logger.warning("hae: unexpected unit for %s: %s (rows dropped)", name, unit)
 
-    samples = _dedupe(parsed.samples)
-    sleeps = _dedupe(parsed.sleep_sessions)
-    workouts = _dedupe(parsed.workouts)
+    samples = dedupe_rows(parsed.samples)
+    sleeps = dedupe_rows(parsed.sleep_sessions)
+    workouts = dedupe_rows(parsed.workouts)
+    # iOS rows win (ADR 0006): HAE rows overlapping a stored iOS row are not written.
+    samples, sleeps, workouts, superseded = drop_superseded_rows(session, samples, sleeps, workouts)
     # Rows whose start/end moves to another local day on re-import: recompute the old day too.
-    days = _stored_days(session, Sample, samples, "start", tz)
-    days |= _stored_days(session, SleepSession, sleeps, "end", tz)
-    days |= _stored_days(session, Workout, workouts, "start", tz)
-    _upsert(session, Sample, samples)
-    _upsert(session, SleepSession, sleeps)
-    _upsert(session, Workout, workouts)
+    days = stored_days(session, Sample, samples, "start", tz)
+    days |= stored_days(session, SleepSession, sleeps, "end", tz)
+    days |= stored_days(session, Workout, workouts, "start", tz)
+    upsert_rows(session, Sample, samples)
+    upsert_rows(session, SleepSession, sleeps)
+    upsert_rows(session, Workout, workouts)
     logger.info(
-        "hae: upserted samples=%d sleep_sessions=%d workouts=%d skipped=%d",
+        "hae: upserted samples=%d sleep_sessions=%d workouts=%d skipped=%d superseded_by_ios=%d",
         len(samples),
         len(sleeps),
         len(workouts),
         parsed.skipped,
+        superseded,
     )
 
     # Same day attribution as app.analytics.summary: samples/workouts by start, sleep by end.
