@@ -57,3 +57,8 @@ def lookback(today: date, days: int = BASELINE_LOOKBACK_DAYS) -> date:
 
 def rnd(value: float | None, ndigits: int) -> float | None:
     return None if value is None else round(value, ndigits)
+
+
+def neutralise(text: str, limit: int) -> str:
+    """Truncate untrusted text and replace angle brackets (same as ``prompts.clean_data``)."""
+    return text[:limit].replace("<", "(").replace(">", ")")

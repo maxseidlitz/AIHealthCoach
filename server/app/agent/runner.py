@@ -10,6 +10,8 @@ Every Anthropic call counts against ``llm_daily_limit``. Nothing user- or health
 from __future__ import annotations
 
 import logging
+import time
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
@@ -21,9 +23,14 @@ from app.coach.prompts import build_system
 from app.coach.service import MAX_TOKENS, execute_tool, reserve_call
 from app.db.models import CoachMemory
 from app.tools._common import tz
-from app.tools.registry import list_tools, to_anthropic_schema
+from app.tools.registry import REGISTRY, list_tools, to_anthropic_schema
 
 logger = logging.getLogger(__name__)
+
+
+DEADLINE_SECONDS = 180.0
+# Write tools of autonomous jobs (prompt-injection hardening, ADR 0005): never ``remember``.
+JOB_WRITE_TOOLS = frozenset({"save_plan", "request_health_check"})
 
 
 class LimitReached(Exception):
@@ -32,6 +39,28 @@ class LimitReached(Exception):
 
 class AgentError(Exception):
     """The task failed (LLM failure or empty answer)."""
+
+
+def _execute(
+    session: Session,
+    tool_use_id: str,
+    name: str,
+    args: dict[str, Any],
+    now: datetime,
+    *,
+    allow_writes: bool,
+    offered_names: set[str],
+) -> dict[str, Any]:
+    """Execute a tool call, refusing write tools that were not offered to the model."""
+    tool = REGISTRY.get(name)
+    if tool is not None and tool.writes and name not in offered_names:
+        return {
+            "type": "tool_result",
+            "tool_use_id": tool_use_id,
+            "content": f"Tool {name[:64]} ist in diesem Auftrag nicht erlaubt.",
+            "is_error": True,
+        }
+    return execute_tool(session, tool_use_id, name, args, now, allow_writes=allow_writes)
 
 
 def run_agent_task(
@@ -44,22 +73,36 @@ def run_agent_task(
     allow_writes: bool,
     now: datetime,
     max_rounds: int = 4,
+    write_tools: frozenset[str] | None = None,
+    deadline_seconds: float = DEADLINE_SECONDS,
+    monotonic: Callable[[], float] = time.monotonic,
 ) -> str:
     """Run one agent task and return the final text.
 
     Up to ``max_rounds`` tool rounds; afterwards one closing call with the same tools and
     ``tool_choice`` none (the API requires ``tools`` while messages hold tool blocks).
-    Raises ``LimitReached`` / ``AgentError``.
+    ``write_tools`` restricts the write tools offered (and executed) when ``allow_writes`` is
+    set; ``None`` means all. Between rounds the task aborts with ``AgentError`` once
+    ``deadline_seconds`` have passed. Raises ``LimitReached`` / ``AgentError``.
     """
+    started = monotonic()
     memory = {row.key: row.value for row in session.scalars(select(CoachMemory)).all()}
     system = build_system(memory, now.astimezone(tz()).date())
     system.append({"type": "text", "text": task})
-    tools = [to_anthropic_schema(t) for t in list_tools(include_writes=allow_writes)]
+    offered = [
+        t
+        for t in list_tools(include_writes=allow_writes)
+        if not t.writes or write_tools is None or t.name in write_tools
+    ]
+    tools = [to_anthropic_schema(t) for t in offered]
+    offered_names = {t.name for t in offered}
     if tools:
         tools[-1]["cache_control"] = {"type": "ephemeral"}
     messages: list[dict[str, Any]] = [{"role": "user", "content": user_prompt}]
     try:
         for round_no in range(max_rounds + 1):
+            if round_no > 0 and monotonic() - started > deadline_seconds:
+                raise AgentError("deadline exceeded")
             if not reserve_call(session, now):
                 raise LimitReached
             kwargs: dict[str, Any] = {
@@ -95,13 +138,14 @@ def run_agent_task(
                 }
             )
             results = [
-                execute_tool(
+                _execute(
                     session,
                     use.id,
                     use.name,
                     use.input if isinstance(use.input, dict) else {},
                     now,
                     allow_writes=allow_writes,
+                    offered_names=offered_names,
                 )
                 for use in uses
             ]
