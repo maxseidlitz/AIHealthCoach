@@ -58,4 +58,5 @@ def test_all_workflow_actions_are_pinned_to_a_sha() -> None:
 
 def test_dependabot_updates_github_actions() -> None:
     text = (ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
-    assert "package-ecosystem: github-actions" in text
+    for ecosystem in ("github-actions", "pip", "npm", "docker"):
+        assert f"package-ecosystem: {ecosystem}" in text

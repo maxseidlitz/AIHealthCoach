@@ -22,7 +22,7 @@ Oder ohne Container-Zugriff: den Export in der PWA („Daten“ → „Daten exp
 
 ## Restore
 
-`server/scripts/restore_backup.py` prüft das Backup (`PRAGMA integrity_check` muss `ok` liefern, die Tabelle `alembic_version` muss existieren), sichert die aktuelle Datenbank als `baseline.db.pre-restore` und ersetzt sie atomar. Veraltete `-wal`/`-shm`-Dateien werden entfernt.
+`server/scripts/restore_backup.py` prüft das Backup (`PRAGMA integrity_check` muss `ok` liefern, die Tabelle `alembic_version` muss existieren), sichert die aktuelle Datenbank als `baseline.db.pre-restore` und ersetzt sie atomar. Veraltete `-wal`/`-shm`-Dateien werden nach dem erfolgreichen Ersetzen entfernt.
 
 **Der Container muss vorher gestoppt sein.** Das Skript erkennt einen laufenden Server nicht; ein laufender Prozess würde weiter in die alte Datei schreiben.
 

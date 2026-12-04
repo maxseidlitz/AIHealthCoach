@@ -27,7 +27,7 @@ from app.db.models import (
 from tests.api.conftest import cookie_header, login_token
 
 CONFIRM = {"confirm": "DELETE ALL DATA"}
-KEPT = {"settings", "push_subscriptions"}
+KEPT = {"push_subscriptions"}
 
 
 def _count(session: Session, table_name: str) -> int:
@@ -58,20 +58,52 @@ def test_delete_clears_all_user_tables(api: TestClient, session: Session, popula
     assert body["deleted"]["samples"] > 0
     assert set(body["kept"]) == KEPT
     for name in Base.metadata.tables:
-        if name in KEPT:
+        if name in KEPT or name == "settings":
             continue
         expected = 1 if name == "agent_log" else 0  # the audit entry of the wipe itself
         assert _count(session, name) == expected, name
 
 
-def test_delete_keeps_settings_and_push_subscriptions(
+def test_delete_removes_brief_and_keeps_only_allowlisted_settings(
+    api: TestClient, session: Session, populated: None
+) -> None:
+    session.add(Setting(key="brief", value={"date": "2026-12-01", "text": "synthetic"}))
+    session.add(Setting(key="push_test_last", value="2026-12-01T00:00:00+00:00"))
+    session.add(Setting(key="unknown_future_key", value=1))
+    for key, value in (
+        ("quiet_hours", {"start": "21:00", "end": "06:00"}),
+        ("llm_daily_limit", 30),
+        ("llm_usage", {"date": "2026-12-01", "count": 3}),
+        ("demo_measure", True),
+        ("mcp_write_tools", False),
+    ):
+        session.add(Setting(key=key, value=value))
+    session.commit()
+
+    body = api.request("DELETE", "/api/data", json=CONFIRM).json()
+
+    session.expire_all()
+    keys = set(session.scalars(select(Setting.key)))
+    assert keys == {
+        "share_daily_data",
+        "quiet_hours",
+        "llm_daily_limit",
+        "llm_usage",
+        "demo_measure",
+        "mcp_write_tools",
+    }
+    assert body["deleted"]["settings"] == 3
+    quiet = session.get(Setting, "quiet_hours")
+    assert quiet is not None and quiet.value == {"start": "21:00", "end": "06:00"}
+    share = session.get(Setting, "share_daily_data")
+    assert share is not None and share.value is False
+
+
+def test_delete_keeps_push_subscriptions(
     api: TestClient, session: Session, populated: None
 ) -> None:
     api.request("DELETE", "/api/data", json=CONFIRM)
     session.expire_all()
-    setting = session.get(Setting, "share_daily_data")
-    assert setting is not None
-    assert setting.value is False
     assert session.get(PushSubscription, "https://push.example.test/x") is not None
 
 

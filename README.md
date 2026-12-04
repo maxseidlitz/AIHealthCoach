@@ -64,7 +64,7 @@ Ist `CALDAV_URL` weder `https` noch `localhost`/`127.0.0.1`/`*.ts.net`, schreibt
 Warnung ins Log (nur Hostname, keine Zugangsdaten). Liefert der Server für einen Kalender 0
 Termine, obwohl ≥ 5 im Fenster gespeichert sind, werden dessen Termine nicht gelöscht (Warnung).
 
-`raw_payloads`-Zeilen tragen `status` (`pending`/`processed`/`failed`) und `processed_at`; die tägliche Bereinigung löscht nur verarbeitete Sendungen älter als 30 Tage ([ADR 0007](docs/adr/0007-export-delete-restore.md)).
+`raw_payloads`-Zeilen tragen `status` (`pending`/`processed`/`failed`) und `processed_at`; die tägliche Bereinigung löscht verarbeitete Sendungen nach 30 Tagen, unverarbeitete (`pending`/`failed`) nach 90 Tagen ([ADR 0007](docs/adr/0007-export-delete-restore.md)).
 
 Das app-spezifische Passwort erzeugst du unter [account.apple.com](https://account.apple.com)
 → „Anmelden und Sicherheit“ → „App-spezifische Passwörter“
@@ -212,7 +212,7 @@ Test-Nachricht.
 
 Unter „Daten“ in der PWA: „Daten exportieren“ (`GET /api/export`, ZIP mit einer JSON-Datei je
 Tabelle, ohne Push-Schlüssel und Rohdaten-Bodies) und im Gefahrenbereich „Alle Daten löschen“
-(`DELETE /api/data` mit `{"confirm": "DELETE ALL DATA"}`; Einstellungen und Push-Abos bleiben).
+(`DELETE /api/data` mit `{"confirm": "DELETE ALL DATA"}`; Schalter, Ruhezeiten, LLM-Limit und Push-Abos bleiben).
 Backups und das Restore-Skript `server/scripts/restore_backup.py`: [docs/setup-backup.md](docs/setup-backup.md),
 Entscheidungen: [ADR 0007](docs/adr/0007-export-delete-restore.md).
 

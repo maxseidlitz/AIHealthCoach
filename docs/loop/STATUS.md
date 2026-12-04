@@ -24,7 +24,7 @@ M0–M6 gemergt (main). M7: PR offen. Danach Pause (S5), bis Max merged. Nicht T
 - 2026-12-04: `app/agent/*` (runner, prompts, jobs, scheduler) + Lifespan-Wiring + `SCHEDULER_ENABLED` + `build_client_or_none` + ADR 0005. Jobs laufen unter dem Coach-Lock (geteilt mit Chat/Briefing); `agent_log`-Aktionen: done, noop, waiting, already_done, skipped (reason), error (Typ), sent (Follow-up, Regel + Modus). mypy-Override für `apscheduler.*` (keine Typen).
 
 ## M8 Notizen
-- 2026-12-04: H1-H7 umgesetzt (restore_backup.py, /api/export, DELETE /api/data + UI, Migration 0002, SHA-Pins + Dependabot + Gate-Check, setup-server/-mcp/-backup, ADR 0007). Manuell offen: echter Restore auf dem ZimaBoard. Failed-Payloads werden nicht bereinigt (ADR 0007).
+- 2026-12-04: H1-H7 umgesetzt (restore_backup.py, /api/export, DELETE /api/data + UI, Migration 0002, SHA-Pins + Dependabot + Gate-Check, setup-server/-mcp/-backup, ADR 0007). Manuell offen: echter Restore auf dem ZimaBoard. Fix-Runde 1: Settings-Allowlist beim Löschen (brief weg), pending/failed nach 90 Tagen bereinigt, WAL-Entfernung nach os.replace, Dependabot pip/npm/docker.
 
 ## Offene Fragen an Max
 - (keine)

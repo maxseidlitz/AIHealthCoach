@@ -26,7 +26,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
@@ -41,6 +41,8 @@ logger = logging.getLogger(__name__)
 
 SOURCE = "hae"
 RAW_RETENTION_DAYS = 30
+# Payloads that never reached ``processed`` are kept longer (replay/debugging), then purged too.
+RAW_UNPROCESSED_RETENTION_DAYS = 90
 RAW_PENDING = "pending"
 RAW_PROCESSED = "processed"
 RAW_FAILED = "failed"
@@ -578,15 +580,29 @@ def mark_raw_payload(session: Session, raw: RawPayload, status: str, now: dateti
     raw.processed_at = now
 
 
-def purge_raw_payloads(session: Session, now: datetime, days: int = RAW_RETENTION_DAYS) -> int:
-    """Delete *processed* raw payloads (all sources) received before ``now - days``. No commit.
+def purge_raw_payloads(
+    session: Session,
+    now: datetime,
+    days: int = RAW_RETENTION_DAYS,
+    unprocessed_days: int = RAW_UNPROCESSED_RETENTION_DAYS,
+) -> int:
+    """Delete raw payloads received before the cutoff of their status. No commit.
 
-    Pending and failed payloads stay (replay/debugging), see ADR 0007.
+    ``processed`` payloads go after ``days``; ``pending``/``failed`` ones are kept for
+    ``unprocessed_days`` (ADR 0007) so that they can still be inspected or replayed.
     """
-    cutoff = now - timedelta(days=days)
+    processed_cutoff = now - timedelta(days=days)
+    unprocessed_cutoff = now - timedelta(days=unprocessed_days)
     result = session.execute(
         delete(RawPayload)
-        .where(RawPayload.received_at < cutoff, RawPayload.status == RAW_PROCESSED)
+        .where(
+            or_(
+                and_(RawPayload.status == RAW_PROCESSED, RawPayload.received_at < processed_cutoff),
+                and_(
+                    RawPayload.status != RAW_PROCESSED, RawPayload.received_at < unprocessed_cutoff
+                ),
+            )
+        )
         .execution_options(synchronize_session=False)
     )
     return int(getattr(result, "rowcount", 0) or 0)

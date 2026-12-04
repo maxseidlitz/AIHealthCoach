@@ -298,6 +298,26 @@ def test_purge_raw_keeps_unprocessed_payloads(
     assert left == ["f", "p"]
 
 
+def test_purge_raw_removes_unprocessed_payloads_after_90_days(
+    session: Session, session_factory: sessionmaker[Session]
+) -> None:
+    now = local(2026, 12, 3, 3, 30)
+    for label, status, age in (
+        ("p-old", "pending", timedelta(days=90, seconds=1)),
+        ("f-old", "failed", timedelta(days=120)),
+        ("p-edge", "pending", timedelta(days=90)),
+        ("f-new", "failed", timedelta(days=89)),
+    ):
+        session.add(
+            RawPayload(source="hae", received_at=now - age, body={"l": label}, status=status)
+        )
+    session.commit()
+    call_job("job_purge_raw", session_factory, now)
+    fresh(session)
+    left = sorted(r.body["l"] for r in session.scalars(select(RawPayload)))
+    assert left == ["f-new", "p-edge"]
+
+
 def test_purge_raw_on_an_empty_table(
     session: Session, session_factory: sessionmaker[Session]
 ) -> None:

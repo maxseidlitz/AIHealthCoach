@@ -205,7 +205,7 @@ function DeleteAllDialog({ onDone, onClose }: { onDone: () => void; onClose: () 
       <h1 id="delT" style={{ fontSize: 22 }}>Alle Daten löschen?</h1>
       <div style={{ fontSize: 14, color: "var(--mut)" }}>
         Alle Gesundheitsdaten, Check-ins, Pläne, Chat, Insights und das Coach-Gedächtnis werden unwiderruflich gelöscht.
-        Einstellungen und Push-Abos bleiben. Tippe zur Bestätigung <b>{DELETE_PHRASE}</b> ein.
+        Schalter, Ruhezeiten, KI-Limit und Push-Abos bleiben. Tippe zur Bestätigung <b>{DELETE_PHRASE}</b> ein.
       </div>
       <input id="delConfirm" aria-label="Bestätigung" autoComplete="off" autoCapitalize="characters" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} />
       {err && <div className="err" role="alert">{err}</div>}

@@ -9,9 +9,9 @@ Steps: (1) ``PRAGMA integrity_check`` on the backup (must be ``ok``, must contai
 copy via the SQLite backup API; an existing ``.pre-restore`` is kept and the next free
 ``.pre-restore-N`` is used); (3) the backup is copied next to the database and moved over it with
 ``os.replace`` (atomic on the same filesystem); stale ``-wal``/``-shm`` files of the old database
-are removed. The script does not detect a running server: stop the container first, otherwise it
-keeps writing into the old file. After the next start ``alembic upgrade head`` brings an older
-backup to the current schema.
+are removed after the replacement. The script does not detect a running server: stop the
+container first, otherwise it keeps writing into the old file. After the next start
+``alembic upgrade head`` brings an older backup to the current schema.
 
 Only file paths, never row values, are printed.
 SQLite backup API: https://docs.python.org/3/library/sqlite3.html#sqlite3.Connection.backup
@@ -94,13 +94,14 @@ def restore(backup: Path, target: Path) -> Path | None:
         with os.fdopen(fd, "wb") as out, backup.open("rb") as src:
             shutil.copyfileobj(src, out)
         tmp.chmod(0o600)
-        # A stale WAL/SHM of the replaced database must not be applied to the restored file.
-        for suffix in ("-wal", "-shm"):
-            Path(str(target) + suffix).unlink(missing_ok=True)
         os.replace(tmp, target)
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
+    # A stale WAL/SHM of the replaced database must not be applied to the restored file; they
+    # are removed only after the replacement succeeded (a failed restore leaves the old DB intact).
+    for suffix in ("-wal", "-shm"):
+        Path(str(target) + suffix).unlink(missing_ok=True)
     return pre
 
 

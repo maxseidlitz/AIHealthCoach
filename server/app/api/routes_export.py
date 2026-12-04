@@ -32,7 +32,7 @@ from starlette.background import BackgroundTask
 from app.api.auth import require_api_auth
 from app.api.common import iso_z, read_model
 from app.db.base import Base
-from app.db.models import AgentLog
+from app.db.models import AgentLog, Setting
 from app.db.session import get_session
 
 logger = logging.getLogger(__name__)
@@ -43,7 +43,19 @@ CONFIRM_PHRASE = "DELETE ALL DATA"
 BATCH_SIZE = 500
 
 # Tables whose rows survive "delete all data": configuration, not user data (ADR 0007).
-KEPT_TABLES = frozenset({"settings", "push_subscriptions"})
+# ``settings`` is cleared except for the allowlisted configuration keys below (the table also
+# holds derived health text such as the daily ``brief``).
+KEPT_TABLES = frozenset({"push_subscriptions"})
+KEPT_SETTING_KEYS = frozenset(
+    {
+        "share_daily_data",
+        "demo_measure",
+        "quiet_hours",
+        "mcp_write_tools",
+        "llm_daily_limit",
+        "llm_usage",  # keeps the daily cost limit from being reset by a wipe
+    }
+)
 # Columns left out of the export per table (everything else is exported).
 RAW_PAYLOAD_EXCLUDED = frozenset({"body"})
 PUSH_TABLE = "push_subscriptions"
@@ -140,15 +152,19 @@ def export_data(session: Annotated[Session, Depends(get_session)]) -> FileRespon
 async def delete_all_data(
     request: Request, session: Annotated[Session, Depends(get_session)]
 ) -> dict[str, Any]:
-    """Delete all user data; settings and push subscriptions stay (ADR 0007)."""
+    """Delete all user data; push subscriptions and allowlisted settings stay (ADR 0007)."""
     await read_model(request, DeleteAllIn)
     deleted: dict[str, int] = {}
     for table in reversed(_tables()):
-        if table.name in KEPT_TABLES:
+        if table.name in KEPT_TABLES or table.name == Setting.__tablename__:
             continue
         total = session.scalar(select(func.count()).select_from(table)) or 0
         session.execute(delete(table))
         deleted[table.name] = total
+    total = session.scalar(select(func.count()).select_from(Setting)) or 0
+    session.execute(delete(Setting).where(Setting.key.not_in(KEPT_SETTING_KEYS)))
+    kept = session.scalar(select(func.count()).select_from(Setting)) or 0
+    deleted["settings"] = total - kept
     # Audit trail that survives the wipe: metadata only, no values.
     session.add(
         AgentLog(
@@ -160,4 +176,8 @@ async def delete_all_data(
     )
     session.commit()
     logger.info("delete all data: %d tables cleared", len(deleted))
-    return {"deleted": deleted, "kept": sorted(KEPT_TABLES)}
+    return {
+        "deleted": deleted,
+        "kept": sorted(KEPT_TABLES),
+        "kept_settings": sorted(KEPT_SETTING_KEYS),
+    }

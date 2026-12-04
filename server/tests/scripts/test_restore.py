@@ -15,6 +15,7 @@ from sqlalchemy import Engine, delete, func, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 
+import scripts.restore_backup as restore_module
 from app.db.base import Base
 from app.db.models import Checkin, PlanItem, Sample
 from app.db.session import make_engine
@@ -271,3 +272,33 @@ def test_cli_rejects_non_sqlite_url(
     get_settings.cache_clear()
     assert main([str(tmp_path / "b.db")]) == 2
     assert "SQLite" in capsys.readouterr().err
+
+
+def test_failed_replace_leaves_wal_files_and_database_untouched(
+    engine: Engine,
+    db_url: str,
+    seeded_backup: tuple[Path, dict[str, int], float],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    backup, _, _ = seeded_backup
+    engine.dispose()
+    target = _db_path(db_url)
+    before = target.read_bytes()
+    wal = Path(str(target) + "-wal")
+    real_snapshot = restore_module._snapshot
+
+    def snapshot_then_wal(source: Path, dest: Path) -> None:
+        real_snapshot(source, dest)
+        wal.write_bytes(b"live-wal")  # appears after the snapshot, before the replacement
+
+    monkeypatch.setattr(restore_module, "_snapshot", snapshot_then_wal)
+
+    def boom(*_a: object, **_k: object) -> None:
+        raise OSError("synthetic replace failure")
+
+    monkeypatch.setattr("scripts.restore_backup.os.replace", boom)
+    with pytest.raises(OSError, match="synthetic"):
+        restore(backup, target)
+    assert wal.read_bytes() == b"live-wal"
+    assert target.read_bytes() == before
+    assert [p.name for p in target.parent.iterdir() if ".restore-" in p.name] == []
