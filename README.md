@@ -69,6 +69,15 @@ nur Anzahlen.
 
 Check-ins per iOS-Kurzbefehl: [docs/setup-checkin-shortcut.md](docs/setup-checkin-shortcut.md).
 
+## iOS-Sync (`POST /ingest/ios`)
+
+Die iOS-App (`ios/BaselineSync`) sendet HealthKit-Daten als JSON (Schema v1, siehe
+`server/tests/fixtures/ios/payload_v1.json`) mit `Authorization: Bearer <INGEST_TOKEN>`; Antwort
+`202`, Verarbeitung im Hintergrund, Limit `INGEST_MAX_BYTES`. Zeilen sind über die HealthKit-UUID
+eindeutig (`source="ios"`), `deleted` löscht Zeilen. iOS hat Vorrang vor HAE: überlappende
+HAE-Zeilen werden gelöscht bzw. nicht geschrieben
+([ADR 0006](docs/adr/0006-ios-ingest-and-dedupe.md)).
+
 ## MCP (Claude Desktop / Claude Code)
 
 Der Server stellt die 10 Coach-Tools (Registry `app/tools/`) per MCP bereit: Streamable HTTP unter
