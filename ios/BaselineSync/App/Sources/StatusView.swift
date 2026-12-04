@@ -52,6 +52,7 @@ struct StatusView: View {
         case .rejected: return "Server hat die Daten abgelehnt."
         case .healthKit: return "Health-Zugriff fehlgeschlagen – Berechtigungen prüfen."
         case .notConfigured: return "Nicht eingerichtet."
+        case .internalError: return "Interner Fehler – Daten konnten nicht verarbeitet werden."
         }
     }
 }
