@@ -6,14 +6,14 @@
 | M1 Analytik + Regeln | merged (mit #3) | claude/m1-analytics | #2, #3 | 2 |
 | M2 Ingest HAE + Check-ins + CalDAV | merged | claude/m2-ingest | #3 | 2 |
 | M3 Tool-Registry + MCP | merged | claude/m3-tools | #4 | 2 |
-| M4 Coach-API | review_ready | claude/m4-coach | #5 | 2 |
-| M5 PWA | offen | – | – | 0 |
+| M4 Coach-API | merged | claude/m4-coach | #5 | 2 |
+| M5 PWA | review_ready | claude/m5-pwa | siehe PR | 2 |
 | M6 Agent-Jobs + Push | offen | – | – | 0 |
 | M7 iOS-Sync-App | offen | – | – | 0 |
 | M8 Härtung | offen | – | – | 0 |
 
 ## Aktuelle Phase
-M0–M3 gemergt (main). M4: PR offen. Danach Pause (S5), bis Max merged.
+M0–M4 gemergt (main). M5: PR offen. Danach Pause (S5), bis Max merged.
 
 ## Getroffene Entscheidungen (nicht neu verhandeln)
 - 2026-12-03: Spezifikation = docs/AGENT_BRIEF.md; Defaults aus §18 gelten.
@@ -39,3 +39,4 @@ M0–M3 gemergt (main). M4: PR offen. Danach Pause (S5), bis Max merged.
 2026-12-03 M2 | Review: Security MAJOR (Check-in-Auth nach Body-Parsing) + Minors | Fix-Runde 1, Re-Review APPROVE, Check-in-Zeitfenster nachgezogen | Gate grün
 2026-12-03 M3 | Reviews: Sperre in get_overview umgehbar, unbegrenzte Schreibzugriffe, flaky stdio-Test (3 MAJOR) | Fix-Runde 1, Re-Review APPROVE | Gate grün, 709 Tests
 2026-12-03 M4 | Reviews APPROVE, 11 MINOR (Lock-Freigabe bei Abbruch, Memory-Budget, Limit-Audit, Absatztrenner, DELETE-409, Doku) | Fix-Runde 1 | Gate grün, 814 Tests
+2026-12-04 M5 | Code-Review MAJOR: Abschlussaufruf ohne tools bei tool_use-Blöcken (auch latent in M4); Security APPROVE + 9 MINOR | Fix-Runde 1 (tools + tool_choice none, Login atomar, Secure-Cookie, CSP, SW-URL, Push-Limit, Brief-Cooldown, expired-Checks) | Gate grün, 1201 Tests, E2E 11/11
