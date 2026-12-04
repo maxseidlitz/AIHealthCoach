@@ -7,7 +7,7 @@ Brief §13: Server nur im Tailnet, keine Port-Freigabe am Router. HTTPS (für Se
 
 ## Entscheidung
 - `docker-compose.yml` veröffentlicht Ports nur auf `127.0.0.1` des ZimaBoards. `tailscale serve` auf dem Host leitet `https://<host>.ts.net` an `127.0.0.1:8000` weiter.
-- Läuft Tailscale auf ZimaOS selbst als Container, wird es mit `network_mode: host` betrieben, damit es `127.0.0.1` erreicht (Doku in `docs/setup-zimaboard.md`, M8).
+- Läuft Tailscale auf ZimaOS selbst als Container, wird es mit `network_mode: host` betrieben, damit es `127.0.0.1` erreicht (Doku in `docs/setup-server.md`).
 - Nur `/health` ist ohne Authentifizierung erreichbar.
 
 ## Konsequenzen

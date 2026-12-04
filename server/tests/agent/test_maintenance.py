@@ -265,7 +265,15 @@ def test_purge_raw_removes_payloads_older_than_30_days(
         ("fresh", timedelta(days=29, hours=23)),
         ("new", timedelta(hours=1)),
     ):
-        session.add(RawPayload(source="hae", received_at=now - age, body={"label": label}))
+        session.add(
+            RawPayload(
+                source="hae",
+                received_at=now - age,
+                body={"label": label},
+                status="processed",
+                processed_at=now - age,
+            )
+        )
     session.commit()
     call_job("job_purge_raw", session_factory, now)
     fresh(session)
@@ -273,6 +281,41 @@ def test_purge_raw_removes_payloads_older_than_30_days(
     assert left == ["boundary", "fresh", "new"]
     call_job("job_purge_raw", session_factory, now)  # idempotent
     assert len(list(fresh(session).scalars(select(RawPayload)))) == 3
+
+
+def test_purge_raw_keeps_unprocessed_payloads(
+    session: Session, session_factory: sessionmaker[Session]
+) -> None:
+    """H4: only processed payloads are purged; pending and failed ones are kept."""
+    now = local(2026, 12, 3, 3, 30)
+    old = now - timedelta(days=60)
+    for label, status in (("p", "pending"), ("f", "failed"), ("ok", "processed")):
+        session.add(RawPayload(source="ios", received_at=old, body={"l": label}, status=status))
+    session.commit()
+    call_job("job_purge_raw", session_factory, now)
+    fresh(session)
+    left = sorted(r.body["l"] for r in session.scalars(select(RawPayload)))
+    assert left == ["f", "p"]
+
+
+def test_purge_raw_removes_unprocessed_payloads_after_90_days(
+    session: Session, session_factory: sessionmaker[Session]
+) -> None:
+    now = local(2026, 12, 3, 3, 30)
+    for label, status, age in (
+        ("p-old", "pending", timedelta(days=90, seconds=1)),
+        ("f-old", "failed", timedelta(days=120)),
+        ("p-edge", "pending", timedelta(days=90)),
+        ("f-new", "failed", timedelta(days=89)),
+    ):
+        session.add(
+            RawPayload(source="hae", received_at=now - age, body={"l": label}, status=status)
+        )
+    session.commit()
+    call_job("job_purge_raw", session_factory, now)
+    fresh(session)
+    left = sorted(r.body["l"] for r in session.scalars(select(RawPayload)))
+    assert left == ["f-new", "p-edge"]
 
 
 def test_purge_raw_on_an_empty_table(

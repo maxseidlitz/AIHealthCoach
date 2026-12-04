@@ -155,6 +155,35 @@ def test_202_accepted_and_raw_payload_stored_with_source_ios(
     assert raw.body == body
 
 
+def test_ios_payload_gets_processed_marker(
+    client: TestClient, session: Session, token: str
+) -> None:
+    r = post_ios(client, ios_payload(samples=[sample("hrv", "u-m", at(5, 31), 48.2, "ms")]))
+
+    assert r.status_code == 202
+    session.expire_all()
+    raw = session.get(RawPayload, r.json()["id"])
+    assert raw is not None
+    assert raw.status == "processed"
+    assert raw.processed_at is not None
+
+
+def test_ios_failed_processing_marks_payload_failed(
+    client: TestClient, session: Session, token: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def boom(*_a: Any, **_k: Any) -> None:
+        raise RuntimeError("synthetic failure")
+
+    monkeypatch.setattr("app.ingest.routes_ios.process_ios_payload", boom)
+    r = post_ios(client, ios_payload())
+
+    assert r.status_code == 202
+    session.expire_all()
+    raw = session.get(RawPayload, r.json()["id"])
+    assert raw is not None
+    assert raw.status == "failed"
+
+
 def test_empty_lists_are_accepted(client: TestClient, session: Session, token: str) -> None:
     r = post_ios(client, ios_payload())
 

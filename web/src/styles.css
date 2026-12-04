@@ -17,6 +17,8 @@ h2{font-size:17px;margin:0}
 .sp{justify-content:space-between}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .btn{height:44px;padding:0 16px;border-radius:22px;border:0;background:#fff;color:#0A0F1E;font:600 14px Inter,sans-serif;cursor:pointer}
+.btn.danger{background:#C0392B;color:#fff}
+.danger-zone{border:1px solid #C0392B}
 .btn.gl{background:rgba(255,255,255,.12);color:#fff;border:1px solid var(--line)}
 .btn:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
 .chip{display:inline-flex;align-items:center;padding:5px 10px;border-radius:12px;background:rgba(255,255,255,.12);font-size:12px}

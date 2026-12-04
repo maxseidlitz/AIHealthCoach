@@ -327,6 +327,8 @@ ROUTES: list[tuple[str, str, dict[str, Any] | None]] = [
     ("POST", "/api/chat", {"message": "hi"}),
     ("GET", "/api/chat", None),
     ("DELETE", "/api/chat", None),
+    ("GET", "/api/export", None),
+    ("DELETE", "/api/data", {"confirm": "DELETE ALL DATA"}),
 ]
 
 
@@ -382,6 +384,7 @@ CSRF_ROUTES: list[tuple[str, str, dict[str, Any] | None]] = [
     ("DELETE", "/api/push/subscribe", {"endpoint": "https://push.example/x"}),
     ("DELETE", "/api/chat", None),
     ("POST", "/api/brief", {}),
+    ("DELETE", "/api/data", {"confirm": "DELETE ALL DATA"}),
 ]
 
 

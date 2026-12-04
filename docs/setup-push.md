@@ -55,4 +55,4 @@ Unter „Daten“ oder per `PUT /api/settings` mit `{"quiet_hours": {"start": "2
 
 ## 4. Backups
 
-Der Job `backup` schreibt täglich um 03:00 nach `/data/backups/baseline-YYYYMMDD.db` (0600, 14 Kopien). Das Verzeichnis liegt im selben Volume wie die Datenbank: ein Volume-Verlust trifft beide. Für echten Schutz ein Off-Volume-Ziel einrichten (Bind-Mount eines anderen Datenträgers auf `/data/backups` oder eine regelmäßige Kopie, z. B. per `rsync` auf ein verschlüsseltes Medium). Die 14 Kopien sind unverschlüsselt und enthalten alle Gesundheitsdaten; Zugriff und Ziel entsprechend schützen.
+Backup und Restore: [setup-backup.md](setup-backup.md).

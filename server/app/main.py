@@ -14,7 +14,14 @@ from sqlalchemy.orm import Session
 from starlette.routing import Mount, Route
 
 from app.agent.scheduler import build_scheduler, stop_scheduler
-from app.api import routes_auth, routes_data, routes_plan, routes_today, routes_trends
+from app.api import (
+    routes_auth,
+    routes_data,
+    routes_export,
+    routes_plan,
+    routes_today,
+    routes_trends,
+)
 from app.coach import routes as routes_coach
 from app.coach.client import build_client_or_none
 from app.config import get_settings
@@ -85,6 +92,7 @@ app.include_router(routes_today.router)
 app.include_router(routes_trends.router)
 app.include_router(routes_plan.router)
 app.include_router(routes_data.router)
+app.include_router(routes_export.router)
 
 # MCP at /mcp (exact path and every sub-path), authenticated inside ``mcp_app`` (Bearer MCP_TOKEN).
 # A Mount alone would redirect "/mcp" to "/mcp/" (307), which breaks POST clients.

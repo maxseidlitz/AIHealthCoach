@@ -5,6 +5,11 @@ Selbst gehosteter, persönlicher Health-Coach (Apple Health + Kalender + Claude 
 - Spezifikation: [docs/AGENT_BRIEF.md](docs/AGENT_BRIEF.md)
 - Hintergrund: [docs/Health-Coach-App-Plan.md](docs/Health-Coach-App-Plan.md)
 - UI-Prototyp: [docs/prototype/index.html](docs/prototype/index.html)
+- Einrichtung: [Server und Tailscale](docs/setup-server.md) · [Login](docs/setup-login.md) ·
+  [Health Auto Export](docs/setup-health-auto-export.md) · [iOS-Sync-App](docs/setup-ios.md) ·
+  [Push](docs/setup-push.md) · [Check-in-Kurzbefehl](docs/setup-checkin-shortcut.md) ·
+  [MCP / Claude Desktop](docs/setup-mcp.md) · [Backup und Restore](docs/setup-backup.md)
+- Entscheidungen: [docs/adr/](docs/adr/) (u. a. [Export/Löschen/Restore](docs/adr/0007-export-delete-restore.md))
 - Arbeitsweise (Meilenstein-Loop): [docs/LOOP.md](docs/LOOP.md), Status: [docs/loop/STATUS.md](docs/loop/STATUS.md)
 
 ## Quickstart (lokale Entwicklung)
@@ -59,7 +64,7 @@ Ist `CALDAV_URL` weder `https` noch `localhost`/`127.0.0.1`/`*.ts.net`, schreibt
 Warnung ins Log (nur Hostname, keine Zugangsdaten). Liefert der Server für einen Kalender 0
 Termine, obwohl ≥ 5 im Fenster gespeichert sind, werden dessen Termine nicht gelöscht (Warnung).
 
-Hinweis: `raw_payloads`-Zeilen haben noch keinen „verarbeitet“-Marker (Follow-up M6).
+`raw_payloads`-Zeilen tragen `status` (`pending`/`processed`/`failed`) und `processed_at`; die tägliche Bereinigung löscht verarbeitete Sendungen nach 30 Tagen, unverarbeitete (`pending`/`failed`) nach 90 Tagen ([ADR 0007](docs/adr/0007-export-delete-restore.md)).
 
 Das app-spezifische Passwort erzeugst du unter [account.apple.com](https://account.apple.com)
 → „Anmelden und Sicherheit“ → „App-spezifische Passwörter“
@@ -203,6 +208,14 @@ Abo-Endpoints (`app/notify/`). Einrichtung: [docs/setup-push.md](docs/setup-push
 VAPID-Schlüssel mit `uv run python -m scripts.gen_vapid`. `POST /api/push/test` sendet eine
 Test-Nachricht.
 
+## Export, Löschen, Backup
+
+Unter „Daten“ in der PWA: „Daten exportieren“ (`GET /api/export`, ZIP mit einer JSON-Datei je
+Tabelle, ohne Push-Schlüssel und Rohdaten-Bodies) und im Gefahrenbereich „Alle Daten löschen“
+(`DELETE /api/data` mit `{"confirm": "DELETE ALL DATA"}`; Schalter, Ruhezeiten, LLM-Limit und Push-Abos bleiben).
+Backups und das Restore-Skript `server/scripts/restore_backup.py`: [docs/setup-backup.md](docs/setup-backup.md),
+Entscheidungen: [ADR 0007](docs/adr/0007-export-delete-restore.md).
+
 ## Docker
 
 Der Stack (`api` + `ntfy`) läuft als linux/amd64-Image und bindet Ports nur an `127.0.0.1`.
@@ -246,4 +259,4 @@ Der Server ist nur im Tailnet erreichbar, am Router wird nichts freigegeben
 tailscale serve --bg 8000                 # https://<host>.<tailnet>.ts.net -> 127.0.0.1:8000
 ```
 
-Die genaue Einrichtung auf dem ZimaBoard folgt in `docs/setup-zimaboard.md` (M8).
+Die Einrichtung Schritt für Schritt steht in [docs/setup-server.md](docs/setup-server.md).

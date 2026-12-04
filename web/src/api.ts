@@ -111,6 +111,10 @@ export const api = {
   deleteMemory: (key: string) =>
     request<void>("DELETE", `/api/memory/${encodeURIComponent(key)}`),
   status: () => request<Status>("GET", "/api/status"),
+  deleteAllData: () =>
+    request<{ deleted: Record<string, number>; kept: string[] }>("DELETE", "/api/data", {
+      confirm: "DELETE ALL DATA",
+    }),
   chatHistory: () => request<ChatMessage[]>("GET", "/api/chat"),
   clearChat: () => request<void>("DELETE", "/api/chat"),
   pushKey: () => request<{ key: string }>("GET", "/api/push/public-key"),

@@ -19,7 +19,13 @@ from app.db.models import RawPayload
 from app.db.session import get_session
 from app.ingest.auth import require_ingest_token
 from app.ingest.body import read_limited
-from app.ingest.hae import process_hae_payload, store_raw_payload
+from app.ingest.hae import (
+    RAW_FAILED,
+    RAW_PROCESSED,
+    mark_raw_payload,
+    process_hae_payload,
+    store_raw_payload,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +41,17 @@ def _reject_constant(name: str) -> Any:
     raise ValueError(f"invalid JSON constant {name}")
 
 
+def _mark_failed(session: Session, raw_id: int) -> None:
+    """Best effort: record the failure on the stored payload (kept for replay)."""
+    try:
+        raw = session.get(RawPayload, raw_id)
+        if raw is not None:
+            mark_raw_payload(session, raw, RAW_FAILED, datetime.now(UTC))
+            session.commit()
+    except Exception:
+        session.rollback()
+
+
 def process_raw_payload(factory: sessionmaker[Session], raw_id: int) -> None:
     """Background task: import the stored payload ``raw_id`` and recompute summaries.
 
@@ -47,12 +64,15 @@ def process_raw_payload(factory: sessionmaker[Session], raw_id: int) -> None:
             if raw is None:
                 logger.warning("hae: raw payload %d not found", raw_id)
                 return
-            days = process_hae_payload(session, raw.body, datetime.now(UTC))
+            now = datetime.now(UTC)
+            days = process_hae_payload(session, raw.body, now)
+            mark_raw_payload(session, raw, RAW_PROCESSED, now)
             session.commit()
             logger.info("hae: raw payload %d processed, %d day(s) touched", raw_id, len(days))
         except Exception as exc:
             session.rollback()
             logger.error("hae: processing raw payload %d failed: %s", raw_id, type(exc).__name__)
+            _mark_failed(session, raw_id)
 
 
 @router.post(

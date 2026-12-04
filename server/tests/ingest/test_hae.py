@@ -619,7 +619,11 @@ def test_purge_raw_payloads_removes_only_older_than_30_days(session: Session) ->
         "now": timedelta(0),
     }
     for label, age in ages.items():
-        session.add(RawPayload(source="hae", received_at=NOW - age, body={"label": label}))
+        session.add(
+            RawPayload(
+                source="hae", received_at=NOW - age, body={"label": label}, status="processed"
+            )
+        )
     session.commit()
 
     removed = purge_raw_payloads(session, NOW)
@@ -632,8 +636,12 @@ def test_purge_raw_payloads_removes_only_older_than_30_days(session: Session) ->
 
 
 def test_purge_raw_payloads_custom_days(session: Session) -> None:
-    session.add(RawPayload(source="hae", received_at=NOW - timedelta(days=8), body={}))
-    session.add(RawPayload(source="hae", received_at=NOW - timedelta(days=6), body={}))
+    session.add(
+        RawPayload(source="hae", received_at=NOW - timedelta(days=8), body={}, status="processed")
+    )
+    session.add(
+        RawPayload(source="hae", received_at=NOW - timedelta(days=6), body={}, status="processed")
+    )
     session.commit()
 
     assert purge_raw_payloads(session, NOW, days=7) == 1

@@ -10,7 +10,7 @@
 | M5 PWA | merged | claude/m5-pwa | #6 | 2 |
 | M6 Agent-Jobs + Push | merged | claude/m6-agent | #7 | 2 |
 | M7 iOS-Sync-App | review_ready | claude/m7-ios | PR offen | 2 |
-| M8 Härtung | offen | – | – | 0 |
+| M8 Härtung | impl. fertig, Gate grün, Review offen | claude/m8-hardening | – | 1 |
 
 ## Aktuelle Phase
 M0–M6 gemergt (main). M7: PR offen. Danach Pause (S5), bis Max merged. Nicht Teil von M7: optionale Watch-Atemübung-Lokalnotification (§12.2), da die App keine API-Auth hat.
@@ -23,6 +23,9 @@ M0–M6 gemergt (main). M7: PR offen. Danach Pause (S5), bis Max merged. Nicht T
 ## M6 P2 Notizen (Agent)
 - 2026-12-04: `app/agent/*` (runner, prompts, jobs, scheduler) + Lifespan-Wiring + `SCHEDULER_ENABLED` + `build_client_or_none` + ADR 0005. Jobs laufen unter dem Coach-Lock (geteilt mit Chat/Briefing); `agent_log`-Aktionen: done, noop, waiting, already_done, skipped (reason), error (Typ), sent (Follow-up, Regel + Modus). mypy-Override für `apscheduler.*` (keine Typen).
 
+## M8 Notizen
+- 2026-12-04: H1-H7 umgesetzt (restore_backup.py, /api/export, DELETE /api/data + UI, Migration 0002, SHA-Pins + Dependabot + Gate-Check, setup-server/-mcp/-backup, ADR 0007). Manuell offen: echter Restore auf dem ZimaBoard. Fix-Runde 1: Settings-Allowlist beim Löschen (brief weg), pending/failed nach 90 Tagen bereinigt, WAL-Entfernung nach os.replace, Dependabot pip/npm/docker.
+
 ## Offene Fragen an Max
 - (keine)
 
@@ -31,8 +34,8 @@ M0–M6 gemergt (main). M7: PR offen. Danach Pause (S5), bis Max merged. Nicht T
 - M6: Wirkung von request_health_check (Push) neu bewerten (Prompt-Injection via Kalendertitel möglich, Schaden begrenzt).
 - M6: missing_measurement feuert täglich, solange ein überfälliger Check open ist – expire_checks muss Checks auf expired setzen.
 - M6: Vor dem Push-Versand den Endpoint-Host der Subscription gegen eine Allowlist bekannter Push-Dienste prüfen (z. B. FCM, Mozilla autopush, Apple web.push.apple.com), private/Loopback/Link-Local-Adressen blockieren, keine Redirects folgen, Timeout setzen (SSRF-Schutz; Subscribe validiert nur Schema/Userinfo).
-- M8: GitHub Actions auf Commit-SHAs pinnen.
-- M6/M8: raw_payloads processed_at/Status-Marker; Schritte-Dedupe HAE↔iOS (M7); nach HAE-Einrichtung echte Payload per scripts/check_hae_payload.py prüfen (C8, source-Stabilität).
+- M8 erledigt: Actions auf SHAs gepinnt (H5), raw_payloads-Marker (H4, ADR 0007).
+- Offen: Schritte-Dedupe HAE↔iOS (M7, ADR 0006); nach HAE-Einrichtung echte Payload per scripts/check_hae_payload.py prüfen (C8, source-Stabilität).
 
 ## Versuche (Fix-Schleife)
 <!-- Format: YYYY-MM-DD Mn | Fehlerbild | Versuch | Ergebnis -->

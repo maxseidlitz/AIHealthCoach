@@ -40,6 +40,10 @@ class RawPayload(Base):
     source: Mapped[str] = mapped_column(String(32))
     received_at: Mapped[dt.datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
     body: Mapped[Any] = mapped_column(JSON)
+    # Processing marker (ADR 0007): "pending" -> "processed" | "failed"; only processed
+    # payloads are purged after the retention period.
+    status: Mapped[str] = mapped_column(String(16), default="pending", server_default="pending")
+    processed_at: Mapped[dt.datetime | None] = mapped_column(UTCDateTime)
 
 
 class Sample(Base):
