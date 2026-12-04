@@ -252,22 +252,6 @@ _SCHEMA_VIOLATIONS: dict[str, dict[str, Any]] = {
     "deleted empty uuid": ios_payload(deleted=[""]),
     "invalid time": ios_payload(samples=[_valid_sample(start="not a date")]),
     "invalid end time": ios_payload(samples=[_valid_sample(end="2026-13-45T25:00:00Z")]),
-    "end before start": ios_payload(
-        samples=[_valid_sample(start=iso(at(5, 31)), end=iso(at(5, 30)))]
-    ),
-    "sleep end before start": ios_payload(sleeps=[_valid_sleep(start=iso(at(6)), end=iso(at(5)))]),
-    "workout end before start": ios_payload(
-        workouts=[_valid_workout(start=iso(at(8)), end=iso(at(7)))]
-    ),
-    "start before 2000": ios_payload(
-        samples=[_valid_sample(start="1999-12-31T23:59:59Z", end="1999-12-31T23:59:59Z")]
-    ),
-    "start more than 2 days in the future": ios_payload(
-        samples=[_valid_sample(start=iso(_FUTURE), end=iso(_FUTURE))]
-    ),
-    "sleep in the future": ios_payload(
-        sleeps=[_valid_sleep(start=iso(_FUTURE), end=iso(_FUTURE + timedelta(hours=8)))]
-    ),
     "device of 65 chars": ios_payload(device="d" * 65),
     "5001 samples": ios_payload(
         samples=[
@@ -603,12 +587,22 @@ def test_local_day_is_europe_berlin_not_utc(
     assert same is None or same.steps is None
 
 
+def _last_october_sunday() -> datetime:
+    today = datetime.now(UTC)
+    for year in (today.year, today.year - 1):
+        day = datetime(year, 10, 31, tzinfo=UTC)
+        day -= timedelta(days=(day.weekday() + 1) % 7)  # Monday=0 ... Sunday=6
+        if day < today - timedelta(days=2):
+            return day
+    raise AssertionError("unreachable")
+
+
 def test_daylight_saving_change_day_boundaries(
     client: TestClient, session: Session, token: str
 ) -> None:
-    # 2026-10-25: CEST -> CET at 03:00 local (a 25 hour day), Berlin midnight at
-    # 2026-10-24T22:00Z (start) and 2026-10-25T23:00Z (end, = next local day).
-    d25 = datetime(2026, 10, 25, tzinfo=UTC)
+    # Last Sunday of October (most recent one in the past): CEST -> CET at 03:00 local, a
+    # 25 hour day. Berlin midnight at <d>-1T22:00Z (start) and <d>T23:00Z (= next local day).
+    d25 = _last_october_sunday()
     body = ios_payload(
         samples=[
             steps("a", d25 - timedelta(hours=2), d25 - timedelta(hours=2), 1),  # 22:00Z -> 25th
@@ -827,3 +821,53 @@ def test_no_values_in_logs_on_rejected_payload(
     logs = _log_text(caplog)
     assert "4812.123" not in logs
     assert "uuid-secret-422" not in logs
+
+
+_DROPPED_ROWS: dict[str, dict[str, Any]] = {
+    "end before start": {"samples": [_valid_sample(uuid="bad", end=iso(at(5, 30)))]},
+    "sleep end before start": {
+        "sleep": [_valid_sleep(uuid="bad", start=iso(at(6)), end=iso(at(5)))]
+    },
+    "workout end before start": {
+        "workouts": [_valid_workout(uuid="bad", start=iso(at(8)), end=iso(at(7)))]
+    },
+    "start before 2000": {
+        "samples": [
+            _valid_sample(uuid="bad", start="1999-12-31T23:59:59Z", end="1999-12-31T23:59:59Z")
+        ]
+    },
+    "start more than 2 days in the future": {
+        "samples": [_valid_sample(uuid="bad", start=iso(_FUTURE), end=iso(_FUTURE))]
+    },
+    "sleep in the future": {
+        "sleep": [
+            _valid_sleep(uuid="bad", start=iso(_FUTURE), end=iso(_FUTURE + timedelta(hours=8)))
+        ]
+    },
+}
+
+
+@pytest.mark.parametrize("name", list(_DROPPED_ROWS))
+def test_implausible_rows_are_dropped_not_rejected(
+    client: TestClient,
+    session: Session,
+    token: str,
+    caplog: pytest.LogCaptureFixture,
+    name: str,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    bad = _DROPPED_ROWS[name]
+    body = ios_payload(
+        samples=[steps("good", at(10), at(10, 5), 4812.123), *bad.get("samples", [])],
+        sleeps=bad.get("sleep"),
+        workouts=bad.get("workouts"),
+    )
+
+    r = post_ios(client, body)
+
+    assert r.status_code == 202, name
+    assert [s.source_id for s in rows(session, Sample)] == ["good"]
+    assert rows(session, SleepSession) == []
+    assert rows(session, Workout) == []
+    assert "4812.123" not in _log_text(caplog)
+    assert "bad" not in _log_text(caplog)
