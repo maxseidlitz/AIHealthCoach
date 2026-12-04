@@ -22,7 +22,14 @@ from sqlalchemy.orm import Session
 from app.db.models import AgentLog, CalendarEvent, Checkin, CoachMemory, Setting
 from tests.api.conftest import local_today
 
-SETTINGS_KEYS = {"share_daily_data", "goal", "demo_measure", "llm_daily_limit", "llm_calls_today"}
+SETTINGS_KEYS = {
+    "share_daily_data",
+    "goal",
+    "demo_measure",
+    "quiet_hours",
+    "llm_daily_limit",
+    "llm_calls_today",
+}
 
 
 # --- settings ------------------------------------------------------------------------------
@@ -36,6 +43,7 @@ def test_settings_defaults(empty_api: TestClient) -> None:
         "goal": "",
         "demo_measure": False,
         "llm_daily_limit": 60,  # brief §10: default 60
+        "quiet_hours": {"start": "22:00", "end": "07:00"},
         "llm_calls_today": 0,
     }
 
