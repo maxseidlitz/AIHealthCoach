@@ -10,6 +10,8 @@ export function errorMessage(e: unknown): string {
         return "Der Coach antwortet noch. Bitte einen Moment warten.";
       case 429:
         return "Zu viele Anfragen oder Tageslimit für KI-Aufrufe erreicht. Versuch es später erneut.";
+      case 502:
+        return "Das Briefing ist gerade nicht verfügbar. Versuch es später erneut.";
       case 503:
         return "Auf dem Server ist dieser Dienst nicht eingerichtet.";
       default:

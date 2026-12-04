@@ -11,6 +11,19 @@ const SHELL = ["/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/appl
 // Server-side prefixes the worker must not touch (API, MCP, ingest, health).
 const BYPASS = ["/api/", "/api", "/mcp", "/ingest", "/health"];
 
+/** Same-origin push/notification target as path+search+hash; anything else becomes "/".
+ * https://developer.mozilla.org/docs/Web/API/URL/URL (relative URLs resolve against the base). */
+function safeTarget(raw, origin) {
+  if (typeof raw !== "string") return "/";
+  try {
+    const u = new URL(raw, origin);
+    if (u.origin !== origin) return "/";
+    return u.pathname + u.search + u.hash;
+  } catch (_) {
+    return "/";
+  }
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
@@ -79,7 +92,7 @@ self.addEventListener("push", (event) => {
       const d = event.data.json();
       if (typeof d.title === "string") title = d.title;
       if (typeof d.body === "string") body = d.body;
-      if (typeof d.url === "string" && d.url.startsWith("/") && !d.url.startsWith("//")) target = d.url;
+      target = safeTarget(d.url, self.location.origin);
     } catch (_) {
       body = event.data.text();
     }
@@ -96,11 +109,21 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const target = (event.notification.data && event.notification.data.url) || "/";
+  const target = safeTarget(event.notification.data && event.notification.data.url, self.location.origin);
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
       for (const c of list) {
-        if ("focus" in c) return c.focus();
+        if ("focus" in c) {
+          // Focus the open window and bring it to the target (navigate where allowed, else ask the page).
+          return c.focus().then((focused) => {
+            const w = focused || c;
+            if ("navigate" in w) {
+              return w.navigate(target).catch(() => w.postMessage({ type: "navigate", url: target }));
+            }
+            w.postMessage({ type: "navigate", url: target });
+            return undefined;
+          });
+        }
       }
       return self.clients.openWindow(target);
     }),
