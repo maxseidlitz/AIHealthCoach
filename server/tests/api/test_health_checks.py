@@ -299,3 +299,53 @@ def test_performed_does_not_leak_into_other_checks(api: TestClient, session: Ses
     assert _check(api, other["id"])["performed_at"] is None
     rows = session.scalars(select(HealthCheck)).all()
     assert len(rows) == 2
+
+
+# --- expiry of stale checks ----------------------------------------------------------------
+
+
+def _local_midnight_utc() -> datetime:
+    from zoneinfo import ZoneInfo
+
+    local = datetime.now(ZoneInfo("Europe/Berlin")).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    return local.astimezone(UTC)
+
+
+def _add_check(session: Session, due: datetime, performed: bool = False) -> int:
+    check = HealthCheck(
+        kind="breathing_1min",
+        reason="synthetic",
+        due_at=due,
+        requested_at=due,
+        status="open",
+        result_json={"performed_at": due.strftime("%Y-%m-%dT%H:%M:%SZ")} if performed else None,
+    )
+    session.add(check)
+    session.commit()
+    return check.id
+
+
+def test_stale_open_check_expires_on_overview_and_is_hidden(
+    empty_api: TestClient, session: Session
+) -> None:
+    stale = _add_check(session, _local_midnight_utc() - timedelta(minutes=1))
+    fresh = _add_check(session, _local_midnight_utc() + timedelta(minutes=1))
+    assert _overview_check(empty_api, stale) is None
+    assert _overview_check(empty_api, fresh) is not None
+    session.expire_all()
+    assert session.get(HealthCheck, stale).status == "expired"  # type: ignore[union-attr]
+    assert session.get(HealthCheck, fresh).status == "open"  # type: ignore[union-attr]
+
+
+def test_stale_open_check_expires_on_list(empty_api: TestClient, session: Session) -> None:
+    stale = _add_check(session, utc_now() - timedelta(days=3))
+    listed = {c["id"]: c for c in empty_api.get("/api/health-checks").json()}
+    assert listed[stale]["status"] == "expired"
+    assert listed[stale]["result"] is None
+
+
+def test_performed_stale_check_does_not_expire(empty_api: TestClient, session: Session) -> None:
+    performed = _add_check(session, utc_now() - timedelta(days=2), performed=True)
+    assert _check(empty_api, performed)["status"] == "open"  # still waits for Watch data

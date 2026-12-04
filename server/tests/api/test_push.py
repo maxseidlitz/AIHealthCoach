@@ -203,7 +203,9 @@ def test_subscribe_limit_of_20_devices(empty_api: TestClient, session: Session) 
     assert len(_rows(session)) == 20
     # Re-subscribing an existing endpoint (key rotation) is still allowed at the limit.
     new_keys = {"p256dh": KEYS["auth"], "auth": KEYS["p256dh"]}
-    assert _subscribe(empty_api, "https://push.example.invalid/d3", keys=new_keys).status_code == 204
+    assert (
+        _subscribe(empty_api, "https://push.example.invalid/d3", keys=new_keys).status_code == 204
+    )
     # Unsubscribing frees a slot.
     assert _unsubscribe(empty_api, "https://push.example.invalid/d0").status_code == 204
     assert _subscribe(empty_api, "https://push.example.invalid/d20").status_code == 204

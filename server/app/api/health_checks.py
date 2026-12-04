@@ -13,10 +13,10 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.analytics.timeutil import local_day
+from app.analytics.timeutil import day_bounds, local_day
 from app.api.common import iso_z
 from app.db.models import DailySummary, HealthCheck, Sample
-from app.tools._common import tz
+from app.tools._common import today_of, tz
 
 LIST_LIMIT = 50
 
@@ -40,6 +40,19 @@ def mark_performed(session: Session, check: HealthCheck, now: datetime) -> None:
     if _performed_at(check) is None:
         check.result_json = {"performed_at": iso_z(now)}
         session.flush()
+
+
+def expire_checks(session: Session, day_start: datetime) -> None:
+    """Set open, never performed checks that were due before ``day_start`` to ``expired``. Commits."""
+    open_checks = session.scalars(select(HealthCheck).where(HealthCheck.status == "open")).all()
+    changed = False
+    for check in open_checks:
+        due = check.due_at if check.due_at.tzinfo else check.due_at.replace(tzinfo=UTC)
+        if due < day_start and _performed_at(check) is None:
+            check.status = "expired"
+            changed = True
+    if changed:
+        session.commit()
 
 
 def resolve_checks(session: Session) -> None:
@@ -91,7 +104,9 @@ def check_out(check: HealthCheck) -> dict[str, Any]:
     }
 
 
-def list_checks(session: Session) -> list[dict[str, Any]]:
+def list_checks(session: Session, now: datetime | None = None) -> list[dict[str, Any]]:
+    day_start, _ = day_bounds(today_of(now or datetime.now(UTC)), tz())
+    expire_checks(session, day_start)
     resolve_checks(session)
     rows = session.scalars(
         select(HealthCheck).order_by(HealthCheck.requested_at.desc(), HealthCheck.id.desc())
@@ -102,7 +117,11 @@ def list_checks(session: Session) -> list[dict[str, Any]]:
 def overview_checks(
     session: Session, day_start: datetime, day_end: datetime
 ) -> list[dict[str, Any]]:
-    """Open checks plus checks completed today (performed within ``[day_start, day_end)``)."""
+    """Open checks plus checks completed today (performed within ``[day_start, day_end)``).
+
+    Stale open checks (due before today, never performed) are expired first and not shown.
+    """
+    expire_checks(session, day_start)
     resolve_checks(session)
     out: list[dict[str, Any]] = []
     rows = session.scalars(
