@@ -2,7 +2,7 @@
 
 Contract (docs/loop/m5-plan.md "Auth"): ``POST /api/login {password}`` -> 204 + cookie
 ``baseline_session`` (HttpOnly, SameSite=Strict, Path=/, Max-Age 30 days, ``Secure`` unless
-``DEMO_MODE``); 401 wrong password; 503 without ``APP_PASSWORD_HASH`` / ``SESSION_SECRET``
+``COOKIE_INSECURE``); 401 wrong password; 503 without ``APP_PASSWORD_HASH`` / ``SESSION_SECRET``
 (>= 32 chars); 429 after 5 failures in 15 min (in-memory, global). ``POST /api/logout`` -> 204
 and clears the cookie. ``GET /api/session`` -> 200 ``{"authenticated": true}`` or 401. Token =
 HMAC-signed with expiry, no server state. Cookie auth on unsafe methods needs
@@ -15,12 +15,17 @@ and/or ``time.time`` (both are patched); token expiry uses ``time.time``.
 from __future__ import annotations
 
 import logging
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
+from app.api import routes_auth
+from app.api import session as session_module
+from app.api.session import login_limiter
 from app.config import get_settings
 from tests.api.conftest import (
     API_TOKEN,
@@ -80,10 +85,18 @@ def test_login_cookie_attributes(app_client: TestClient) -> None:
     assert "secure" in attrs
 
 
-def test_login_cookie_not_secure_in_demo_mode(
+def test_login_cookie_stays_secure_in_demo_mode(
     app_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("DEMO_MODE", "true")
+    get_settings.cache_clear()
+    assert "secure" in _attrs(_login(app_client).headers["set-cookie"])
+
+
+def test_login_cookie_not_secure_with_cookie_insecure(
+    app_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("COOKIE_INSECURE", "true")
     get_settings.cache_clear()
     attrs = _attrs(_login(app_client).headers["set-cookie"])
     assert "secure" not in attrs
@@ -165,6 +178,34 @@ def test_rate_limit_blocks_even_the_correct_password(app_client: TestClient) -> 
     resp = _login(app_client)
     assert resp.status_code == 429
     assert "set-cookie" not in resp.headers
+
+
+def test_parallel_attempts_cannot_exceed_the_limit(
+    app_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 20 concurrent wrong attempts: exactly 5 may reach the password check, the rest is 429.
+    calls: list[int] = []
+    real = session_module.verify_password
+    lock = threading.Lock()
+
+    def slow_verify(password: str) -> bool:
+        with lock:
+            calls.append(1)
+        time.sleep(0.05)  # widen the race window
+        return real(password)
+
+    monkeypatch.setattr(routes_auth, "verify_password", slow_verify)
+    with ThreadPoolExecutor(max_workers=20) as pool:
+        codes = list(pool.map(lambda _: _login(app_client, "wrong").status_code, range(20)))
+    assert codes.count(401) == 5
+    assert codes.count(429) == 15
+    assert len(calls) == 5
+
+
+def test_successful_login_does_not_consume_the_budget(app_client: TestClient) -> None:
+    for _ in range(10):
+        assert _login(app_client).status_code == 204
+    assert login_limiter.blocked() is False
 
 
 def test_four_failures_do_not_block(app_client: TestClient) -> None:

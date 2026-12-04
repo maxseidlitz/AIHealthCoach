@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.concurrency import run_in_threadpool
 
 from app.api.auth import require_api_auth
 from app.api.common import read_model
@@ -29,8 +30,23 @@ class LoginIn(BaseModel):
 
 
 def _secure_cookie() -> bool:
-    # Browsers drop Secure cookies on plain http; demo mode (local http) must work.
-    return not get_settings().demo_mode
+    # Always Secure; only COOKIE_INSECURE=true (local http, E2E) switches it off (ADR 0004).
+    return not get_settings().cookie_insecure
+
+
+def _check_password(password: str) -> bool | None:
+    """Blocking part (Argon2) of a login attempt; runs in the threadpool.
+
+    ``None`` = rate limited. The attempt is counted before the check and taken back on success,
+    so concurrent attempts cannot exceed the limit.
+    """
+    slot = login_limiter.reserve()
+    if slot is None:
+        return None
+    ok = verify_password(password)
+    if ok:
+        login_limiter.release(slot)
+    return ok
 
 
 @router.post("/login", status_code=status.HTTP_204_NO_CONTENT)
@@ -47,8 +63,13 @@ async def login(request: Request) -> Response:
             status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="too many attempts"
         )
     body = await read_model(request, LoginIn, LOGIN_MAX_BYTES)
-    if not verify_password(body.password):
-        login_limiter.record_failure()
+    # Argon2 is CPU-heavy: run it off the event loop (the body must be read in async code).
+    verified = await run_in_threadpool(_check_password, body.password)
+    if verified is None:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="too many attempts"
+        )
+    if not verified:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid credentials")
     token = issue_token()
     if token is None:  # pragma: no cover - checked above

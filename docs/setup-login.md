@@ -41,4 +41,4 @@ Prüfen, was der Container sieht: `docker compose -f deploy/docker-compose.yml c
 - Nach dem Login gilt das Cookie `baseline_session` 30 Tage (HttpOnly, SameSite=Strict, Secure).
 - Nach 5 falschen Passwörtern in 15 Minuten sperrt der Server den Login für alle (429), bis die Zeit abgelaufen ist.
 - Passwort ändern: neuen Hash erzeugen, `.env` anpassen, Container neu starten. Zum Abmelden aller Geräte `SESSION_SECRET` ändern.
-- Lokal über http (`DEMO_MODE=true`) setzt der Server das Cookie ohne `Secure`, damit es der Browser akzeptiert.
+- Das Cookie ist immer `Secure`. Nur für lokale Tests über http setzt `COOKIE_INSECURE=true` das Cookie ohne `Secure` (nie in Produktion; `DEMO_MODE` ändert daran nichts).

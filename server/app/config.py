@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     session_secret: SecretStr | None = None
     # Directory of the built PWA served at "/" (empty or missing -> not served).
     web_dist_dir: str = "/app/web"
+    # Session cookie is always `Secure`; set COOKIE_INSECURE=true only for local plain http (E2E).
+    cookie_insecure: bool = False
 
     # Push
     vapid_public_key: str | None = None

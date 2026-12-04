@@ -20,6 +20,7 @@ def test_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     assert s.coach_model == "claude-sonnet-5-5"
     assert s.cheap_model == "claude-haiku-5-5"
     assert s.demo_mode is False
+    assert s.cookie_insecure is False
     assert s.database_url == "sqlite:///./data/baseline.db"
     assert s.log_level == "INFO"
 

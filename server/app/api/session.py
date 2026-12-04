@@ -90,35 +90,47 @@ def verify_password(password: str) -> bool:
 
 
 class LoginThrottle:
-    """Global failure counter: ``LOGIN_MAX_FAILURES`` failures per ``LOGIN_WINDOW_SECONDS``.
+    """Global attempt counter: ``LOGIN_MAX_FAILURES`` failed attempts per ``LOGIN_WINDOW_SECONDS``.
 
-    In-memory (single worker, like the chat lock); a restart clears it. Global rather than per
-    client: behind a reverse proxy/Tailscale the peer address is not a reliable key.
+    In-memory (single worker, like the chat lock); a restart clears it (break-glass, ADR 0004).
+    Global rather than per client: behind a reverse proxy/Tailscale the peer address is not a
+    reliable key. Thread-safe; ``reserve`` counts the attempt *before* the password check
+    (atomic under the lock), ``release`` takes it back after a success, so parallel attempts
+    cannot slip past the limit while Argon2 is still running.
     """
 
     def __init__(self) -> None:
-        self._failures: deque[float] = deque()
+        self._attempts: deque[float] = deque()
         self._lock = threading.Lock()
 
     def _prune(self, now: float) -> None:
-        while self._failures and now - self._failures[0] >= LOGIN_WINDOW_SECONDS:
-            self._failures.popleft()
+        while self._attempts and now - self._attempts[0] >= LOGIN_WINDOW_SECONDS:
+            self._attempts.popleft()
 
     def blocked(self, now: float | None = None) -> bool:
         current = time.monotonic() if now is None else now
         with self._lock:
             self._prune(current)
-            return len(self._failures) >= LOGIN_MAX_FAILURES
+            return len(self._attempts) >= LOGIN_MAX_FAILURES
 
-    def record_failure(self, now: float | None = None) -> None:
+    def reserve(self, now: float | None = None) -> float | None:
+        """Count an attempt; returns its slot (for ``release``) or ``None`` if blocked."""
         current = time.monotonic() if now is None else now
         with self._lock:
             self._prune(current)
-            self._failures.append(current)
+            if len(self._attempts) >= LOGIN_MAX_FAILURES:
+                return None
+            self._attempts.append(current)
+            return current
+
+    def release(self, slot: float) -> None:
+        """Take back a reserved attempt (successful login)."""
+        with self._lock, contextlib.suppress(ValueError):
+            self._attempts.remove(slot)
 
     def reset(self) -> None:
         with self._lock:
-            self._failures.clear()
+            self._attempts.clear()
 
 
 login_limiter = LoginThrottle()

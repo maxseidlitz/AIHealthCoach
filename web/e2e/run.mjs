@@ -12,7 +12,7 @@
 //      (the script runs exactly these steps for you)
 //   2. Hashes the test password with server/scripts/hash_password.py (password piped to stdin;
 //      set E2E_APP_PASSWORD_HASH to skip) and starts uvicorn with APP_PASSWORD_HASH, SESSION_SECRET,
-//      DEMO_MODE=true, WEB_DIST_DIR=web/dist. No ANTHROPIC_API_KEY and no API_TOKEN are needed: the
+//      DEMO_MODE=true, COOKIE_INSECURE=true (plain http), WEB_DIST_DIR=web/dist. No ANTHROPIC_API_KEY and no API_TOKEN are needed: the
 //      coach is expected to answer 503 ("nicht konfiguriert"). With E2E_EXPECT_COACH=1 a real answer is expected.
 //   3. Drives Chromium through login, Heute, Trends, Coach, Pläne, Daten, health-check overlay, logout.
 //   Screenshots go to $E2E_OUT (default: <os tmpdir>/baseline-e2e). Exit code 1 on any failed step.
@@ -40,7 +40,7 @@ const shots = process.env.E2E_OUT ?? join(tmpdir(), "baseline-e2e");
 mkdirSync(shots, { recursive: true });
 
 const dbUrl = `sqlite:///${join(work, "e2e.db")}`; // absolute path -> sqlite:////tmp/...
-const baseEnv = { ...process.env, DATABASE_URL: dbUrl, DEMO_MODE: "true", TIMEZONE: "Europe/Berlin" };
+const baseEnv = { ...process.env, DATABASE_URL: dbUrl, DEMO_MODE: "true", COOKIE_INSECURE: "true", TIMEZONE: "Europe/Berlin" };
 delete baseEnv.ANTHROPIC_API_KEY;
 delete baseEnv.API_TOKEN;
 
