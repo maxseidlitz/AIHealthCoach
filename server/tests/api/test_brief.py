@@ -40,6 +40,18 @@ def _stored_brief(session: Session) -> Any:
     return None if row is None else row.value
 
 
+def _age_brief(session: Session, seconds: int = 120) -> None:
+    """Move the stored briefing's ``created_at`` into the past (beyond the 60 s cooldown)."""
+    session.expire_all()
+    row = session.get(Setting, "brief")
+    assert row is not None
+    value = dict(row.value)
+    older = datetime.now(UTC) - timedelta(seconds=seconds)
+    value["created_at"] = older.strftime("%Y-%m-%dT%H:%M:%SZ")
+    row.value = value
+    session.commit()
+
+
 def test_brief_returns_text_and_created_at(api: TestClient, llm: FakeAnthropic) -> None:
     llm.script = [text_msg(TEXT)]
     before = datetime.now(UTC)
@@ -123,6 +135,7 @@ def test_brief_last_allowed_call_on_the_threshold(
     session.commit()
     llm.script = [text_msg(TEXT)]
     assert api.post("/api/brief").status_code == 200
+    _age_brief(session)  # beyond the cooldown, so the limit decides
     llm.script = [text_msg(TEXT)]
     assert api.post("/api/brief").status_code == 429
     assert len(llm.calls) == 1
@@ -202,6 +215,7 @@ def test_overview_shows_stored_brief_of_today(api: TestClient, session: Session)
 def test_new_brief_replaces_old_one(api: TestClient, llm: FakeAnthropic, session: Session) -> None:
     llm.script = [text_msg("erstes"), text_msg("zweites")]
     api.post("/api/brief")
+    _age_brief(session)
     api.post("/api/brief")
     assert _stored_brief(session)["text"] == "zweites"
     assert api.get("/api/overview").json()["brief"]["text"] == "zweites"
@@ -236,3 +250,66 @@ def test_brief_text_not_logged(
     llm.script = [tool_msg(("get_overview", {})), text_msg(TEXT)]
     api.post("/api/brief")
     assert TEXT not in caplog.text
+
+
+def test_brief_cooldown_returns_stored_brief_without_llm_call(
+    api: TestClient, llm: FakeAnthropic, session: Session
+) -> None:
+    llm.script = [text_msg(TEXT)]
+    first = api.post("/api/brief").json()
+    second = api.post("/api/brief")
+    assert second.status_code == 200
+    assert second.json() == first
+    assert len(llm.calls) == 1
+    assert _usage(session) == {"date": local_today().isoformat(), "count": 1}
+
+
+def test_brief_cooldown_also_applies_at_the_daily_limit(
+    api: TestClient, llm: FakeAnthropic, session: Session
+) -> None:
+    llm.script = [text_msg(TEXT)]
+    session.add(Setting(key="llm_daily_limit", value=1))
+    session.commit()
+    first = api.post("/api/brief").json()
+    again = api.post("/api/brief")
+    assert again.status_code == 200
+    assert again.json() == first
+
+
+def test_brief_after_cooldown_generates_a_new_one(
+    api: TestClient, llm: FakeAnthropic, session: Session
+) -> None:
+    llm.script = [text_msg("erstes"), text_msg("zweites")]
+    api.post("/api/brief")
+    _age_brief(session, seconds=61)
+    assert api.post("/api/brief").json()["text"] == "zweites"
+    assert len(llm.calls) == 2
+
+
+def test_brief_cooldown_ignores_a_brief_of_another_day(
+    api: TestClient, llm: FakeAnthropic, session: Session
+) -> None:
+    yesterday = (local_today() - timedelta(days=1)).isoformat()
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    session.add(Setting(key="brief", value={"date": yesterday, "text": "alt", "created_at": now}))
+    session.commit()
+    llm.script = [text_msg(TEXT)]
+    assert api.post("/api/brief").json()["text"] == TEXT
+
+
+def test_brief_409_while_chat_lock_is_held(api: TestClient, llm: FakeAnthropic) -> None:
+    from app.coach import routes
+
+    assert routes.try_acquire_chat()
+    try:
+        assert api.post("/api/brief").status_code == 409
+    finally:
+        routes.release_chat()
+    assert llm.calls == []
+
+
+def test_brief_502_when_the_model_returns_nothing(api: TestClient, llm: FakeAnthropic) -> None:
+    llm.script = [text_msg("   ")]
+    resp = api.post("/api/brief")
+    assert resp.status_code == 502
+    assert resp.json()["detail"] == "briefing unavailable"

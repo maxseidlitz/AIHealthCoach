@@ -23,11 +23,12 @@ from app.db.models import Checkin, HealthCheck
 from app.db.session import get_session
 from app.ingest.checkin import CheckinIn, create_checkin
 from app.tools._common import hhmm, today_of, tz
-from app.tools.settings import set_setting
+from app.tools.settings import get_setting, set_setting
 
 router = APIRouter(prefix="/api", tags=["today"], dependencies=[Depends(require_api_auth)])
 
 CHECKIN_MAX_BYTES = 4096
+BRIEF_COOLDOWN_SECONDS = 60
 MAX_CHECKIN_DAYS = 90
 
 
@@ -80,14 +81,39 @@ def get_checkins(
     return [_checkin_out(c) for c in rows]
 
 
+def _recent_brief(session: Session, now: datetime) -> dict[str, str] | None:
+    """Today's stored briefing if it is younger than ``BRIEF_COOLDOWN_SECONDS``."""
+    stored = get_setting(session, "brief", None)
+    if not isinstance(stored, dict):
+        return None
+    text, created = stored.get("text"), stored.get("created_at")
+    if stored.get("date") != today_of(now).isoformat():
+        return None
+    if not isinstance(text, str) or not isinstance(created, str):
+        return None
+    try:
+        created_at = datetime.fromisoformat(created)
+    except ValueError:
+        return None
+    if created_at.tzinfo is None:
+        return None
+    age = (now - created_at).total_seconds()
+    if 0 <= age < BRIEF_COOLDOWN_SECONDS:
+        return {"text": text, "created_at": created}
+    return None
+
+
 @router.post("/brief")
 def post_brief(
     session: Annotated[Session, Depends(get_session)],
     client: Annotated[anthropic.Anthropic, Depends(get_llm_client)],
 ) -> dict[str, str]:
     now = datetime.now(UTC)
+    recent = _recent_brief(session, now)
+    if recent is not None:  # cooldown: repeated taps must not cost LLM calls
+        return recent
     # Shares the chat lock: the daily-call counter is a process-local read-modify-write.
-    if not coach_routes._chat_lock.acquire(blocking=False):
+    if not coach_routes.try_acquire_chat():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="coach busy")
     try:
         text = generate_brief(session, client, now, get_settings().coach_model)
@@ -100,7 +126,7 @@ def post_brief(
             status_code=status.HTTP_502_BAD_GATEWAY, detail="briefing unavailable"
         ) from None
     finally:
-        coach_routes._chat_lock.release()
+        coach_routes.release_chat()
     created = iso_z(now)
     set_setting(
         session, "brief", {"date": today_of(now).isoformat(), "text": text, "created_at": created}
