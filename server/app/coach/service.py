@@ -169,9 +169,13 @@ def _run(
             "system": system,
             "messages": messages,
         }
-        # After the last tool round the model must answer without tools.
-        if round_no < MAX_TOOL_ROUNDS:
-            kwargs["tools"] = tools
+        # The API requires ``tools`` whenever messages contain tool_use/tool_result blocks. After
+        # the last tool round the same tools stay (stable cache prefix) but ``tool_choice`` none
+        # forces a plain answer.
+        # https://docs.claude.com/en/agents-and-tools/tool-use/implement-tool-use#controlling-claudes-output
+        kwargs["tools"] = tools
+        if round_no >= MAX_TOOL_ROUNDS:
+            kwargs["tool_choice"] = {"type": "none"}
         text_parts: list[str] = []
         with client.messages.stream(**kwargs) as stream:
             for delta in stream.text_stream:

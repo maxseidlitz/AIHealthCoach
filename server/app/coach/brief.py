@@ -1,7 +1,7 @@
 """Daily briefing for the PWA "Heute" screen (brief §12.1, docs/loop/m5-plan.md).
 
 One Anthropic call with the read-only tools; if the model asks for tools, they run once and a
-second call (without tools) writes the text. Both calls count against ``llm_daily_limit``.
+second call writes the text (tools are sent again but ``tool_choice`` is ``none``). Both calls count against ``llm_daily_limit``.
 Streaming API as in ``app.coach.service`` (anthropic 2.17.0). Prompt wording follows ``brief()``
 in docs/prototype/index.html. Nothing user- or health-related is logged.
 """
@@ -58,8 +58,12 @@ def generate_brief(session: Session, client: anthropic.Anthropic, now: datetime,
                 "system": system,
                 "messages": messages,
             }
-            if round_no == 0:
-                kwargs["tools"] = tools
+            # The API requires ``tools`` whenever messages contain tool_use/tool_result blocks;
+            # the second round sends the same tools (stable prompt-cache prefix) but forbids
+            # calling them. https://docs.claude.com/en/agents-and-tools/tool-use/implement-tool-use#controlling-claudes-output
+            kwargs["tools"] = tools
+            if round_no == 1:
+                kwargs["tool_choice"] = {"type": "none"}
             with client.messages.stream(**kwargs) as stream:
                 final = stream.get_final_message()
             uses = [b for b in final.content if b.type == "tool_use"]

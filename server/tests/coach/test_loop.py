@@ -2,7 +2,7 @@
 
 Plan M4 "Tool-Loop": handlers via ``call_tool(..., allow_writes=True)``; ``ToolError`` ->
 ``tool_result`` with ``is_error=true`` and ``str(error)``; unexpected exception -> generic error
-text, log only tool name + exception type; after 8 rounds one last call WITHOUT ``tools``;
+text, log only tool name + exception type; after 8 rounds one last call with the same ``tools`` and ``tool_choice`` none;
 write tools are committed after each successful tool round; ``tool_calls_json`` of the stored
 assistant message holds ``[{"name", "arguments"}]`` only.
 """
@@ -47,7 +47,7 @@ def _overview_round() -> Any:
     return tool_msg(("get_overview", {}))
 
 
-def test_eight_tool_rounds_then_final_call_without_tools(
+def test_eight_tool_rounds_then_final_call_with_tool_choice_none(
     seeded: Session, session_factory: sessionmaker[Session], fake: FakeAnthropic
 ) -> None:
     fake.script = [_overview_round() for _ in range(8)] + [text_msg("Zusammenfassung.")]
@@ -55,7 +55,9 @@ def test_eight_tool_rounds_then_final_call_without_tools(
 
     assert len(fake.calls) == 9
     assert all("tools" in c and c["tools"] for c in fake.calls[:8])
-    assert not fake.calls[8].get("tools")  # last call has no tools
+    assert fake.calls[8]["tools"] == fake.calls[0]["tools"]  # API needs tools next to tool blocks
+    assert fake.calls[8]["tool_choice"] == {"type": "none"}
+    assert all("tool_choice" not in c for c in fake.calls[:8])
     assert fake.calls[8].get("system")  # ...but keeps the system prompt
     assert [e["type"] for e in events].count("tool") == 8
     assert deltas(events) == "Zusammenfassung."
@@ -69,6 +71,7 @@ def test_seven_tool_rounds_keep_tools_on_the_answering_call(
     events = _chat(session_factory, fake)
     assert len(fake.calls) == 8
     assert all(c.get("tools") for c in fake.calls)  # the model could still have used a tool
+    assert all("tool_choice" not in c for c in fake.calls)
     assert [e["type"] for e in events].count("tool") == 7
 
 

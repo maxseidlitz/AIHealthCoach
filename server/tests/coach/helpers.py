@@ -87,12 +87,32 @@ class FakeStream:
         return self._message
 
 
+def _has_tool_blocks(messages: list[dict[str, Any]]) -> bool:
+    for message in messages:
+        content = message.get("content")
+        if isinstance(content, list):
+            for block in content:
+                if isinstance(block, dict) and block.get("type") in ("tool_use", "tool_result"):
+                    return True
+    return False
+
+
+def _assert_tools_present_for_tool_blocks(kwargs: dict[str, Any]) -> None:
+    """API invariant: messages with tool_use/tool_result blocks require ``tools`` (else HTTP 400).
+
+    https://docs.claude.com/en/agents-and-tools/tool-use/implement-tool-use
+    """
+    if _has_tool_blocks(kwargs.get("messages", [])) and not kwargs.get("tools"):
+        raise AssertionError("FakeAnthropic: tool_use/tool_result blocks without `tools`")
+
+
 class _Messages:
     def __init__(self, owner: FakeAnthropic) -> None:
         self._owner = owner
 
     def stream(self, **kwargs: Any) -> FakeStream:
         owner = self._owner
+        _assert_tools_present_for_tool_blocks(kwargs)
         # Snapshot: the service keeps appending to its messages list between rounds.
         owner.calls.append(copy.deepcopy(kwargs))
         if not owner.script:

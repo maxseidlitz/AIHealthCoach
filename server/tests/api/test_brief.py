@@ -81,6 +81,10 @@ def test_brief_tool_round_then_answer(
     assert resp.status_code == 200
     assert resp.json()["text"] == TEXT
     assert len(llm.calls) == 2
+    # The answering call keeps the tools (API rule) but forbids using them.
+    assert llm.calls[1]["tools"] == llm.calls[0]["tools"]
+    assert llm.calls[1]["tool_choice"] == {"type": "none"}
+    assert "tool_choice" not in llm.calls[0]
     last = llm.calls[1]["messages"][-1]
     assert last["role"] == "user"
     assert any(b.get("type") == "tool_result" for b in last["content"])
