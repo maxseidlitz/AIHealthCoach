@@ -271,7 +271,7 @@ def job_insight_followup(
             .where(
                 Insight.delivered_at.is_(None),
                 Insight.severity.in_(FOLLOWUP_MIN_SEVERITIES),
-                Insight.created_at >= now - FOLLOWUP_MAX_AGE,
+                Insight.created_at > now - FOLLOWUP_MAX_AGE,
             )
             .order_by(Insight.created_at, Insight.id)
         ).all()
