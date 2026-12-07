@@ -26,6 +26,9 @@ M0–M6 gemergt (main). M7: PR offen. Danach Pause (S5), bis Max merged. Nicht T
 ## M8 Notizen
 - 2026-12-04: H1-H7 umgesetzt (restore_backup.py, /api/export, DELETE /api/data + UI, Migration 0002, SHA-Pins + Dependabot + Gate-Check, setup-server/-mcp/-backup, ADR 0007). Manuell offen: echter Restore auf dem ZimaBoard. Fix-Runde 1: Settings-Allowlist beim Löschen (brief weg), pending/failed nach 90 Tagen bereinigt, WAL-Entfernung nach os.replace, Dependabot pip/npm/docker.
 
+## Nach M8: Ollama-Anbindung
+- 2026-12-07: Coach über Ollama (Anthropic-kompatibel, `ANTHROPIC_BASE_URL`). Neu: `LLM_TIMEOUT_SECONDS`, `LLM_DISABLE_THINKING`; letzte Tool-Runde trägt zusätzlich einen Hinweistext, weil Ollama `tool_choice` ignoriert. Anleitung docs/setup-ollama.md. Zeitabhängiger Scheduler-Test (CalDAV-Intervall ab festem Datum) auf Trigger-Startzeit umgestellt. Live-Test gegen echtes Ollama steht aus (auf Max' PC).
+
 ## Offene Fragen an Max
 - (keine)
 

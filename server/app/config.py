@@ -35,6 +35,12 @@ class Settings(BaseSettings):
     # LLM models
     coach_model: str = "claude-sonnet-5-5"
     cheap_model: str = "claude-haiku-5-5"
+    # LLM client: timeout per request in seconds (a local model may first have to load) and
+    # whether to send ``thinking: disabled`` (local thinking models would otherwise spend the
+    # small ``max_tokens`` budget on reasoning). The endpoint comes from ``ANTHROPIC_BASE_URL``,
+    # which the SDK reads itself (docs/setup-ollama.md).
+    llm_timeout_seconds: float = 60.0
+    llm_disable_thinking: bool = False
 
     # CalDAV (comma-separated calendar lists, parsed by the consumer)
     caldav_url: str | None = None

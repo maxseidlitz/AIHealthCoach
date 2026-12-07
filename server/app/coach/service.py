@@ -21,6 +21,7 @@ import anthropic
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.coach.client import final_round, request_options
 from app.coach.prompts import build_system
 from app.db.models import ChatMessage, CoachMemory
 from app.tools._common import tz
@@ -168,6 +169,7 @@ def _run(
             "max_tokens": MAX_TOKENS,
             "system": system,
             "messages": messages,
+            **request_options(),
         }
         # The API requires ``tools`` whenever messages contain tool_use/tool_result blocks. After
         # the last tool round the same tools stay (stable cache prefix) but ``tool_choice`` none
@@ -175,7 +177,7 @@ def _run(
         # https://docs.claude.com/en/agents-and-tools/tool-use/implement-tool-use#controlling-claudes-output
         kwargs["tools"] = tools
         if round_no >= MAX_TOOL_ROUNDS:
-            kwargs["tool_choice"] = {"type": "none"}
+            final_round(kwargs)
         text_parts: list[str] = []
         with client.messages.stream(**kwargs) as stream:
             for delta in stream.text_stream:
