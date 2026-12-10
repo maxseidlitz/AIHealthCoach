@@ -215,7 +215,9 @@ def test_backup_instants_follow_the_local_clock(started: Any) -> None:
 
 def test_caldav_sync_every_15_minutes(started: Any) -> None:
     job = find_job(started, "caldav")
-    times = fire_times(job, MONDAY, MONDAY + timedelta(hours=3))
+    # An interval trigger starts at scheduler start (now); a fixed date would turn into the past.
+    first = job.trigger.start_date
+    times = fire_times(job, first, first + timedelta(hours=3))
     assert len(times) >= 12
     gaps = {b - a for a, b in itertools.pairwise(times)}
     assert gaps == {timedelta(minutes=15)}

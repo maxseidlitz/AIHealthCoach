@@ -18,6 +18,7 @@ SETUP_PAGES = [
     "setup-checkin-shortcut.md",
     "setup-mcp.md",
     "setup-backup.md",
+    "setup-ollama.md",
 ]
 
 

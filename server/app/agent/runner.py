@@ -19,6 +19,7 @@ import anthropic
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.coach.client import final_round, request_options
 from app.coach.prompts import build_system
 from app.coach.service import MAX_TOKENS, execute_tool, reserve_call
 from app.db.models import CoachMemory
@@ -111,10 +112,11 @@ def run_agent_task(
                 "system": system,
                 "messages": messages,
                 "tools": tools,
+                **request_options(),
             }
             # https://docs.claude.com/en/agents-and-tools/tool-use/implement-tool-use#controlling-claudes-output
             if round_no >= max_rounds:
-                kwargs["tool_choice"] = {"type": "none"}
+                final_round(kwargs)
             with client.messages.stream(**kwargs) as stream:
                 final = stream.get_final_message()
             uses = [b for b in final.content if b.type == "tool_use"]

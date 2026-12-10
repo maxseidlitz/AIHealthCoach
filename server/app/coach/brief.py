@@ -17,6 +17,7 @@ import anthropic
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.coach.client import final_round, request_options
 from app.coach.prompts import build_system
 from app.coach.service import MAX_TOKENS, execute_tool, reserve_call
 from app.db.models import CoachMemory
@@ -58,13 +59,14 @@ def generate_brief(session: Session, client: anthropic.Anthropic, now: datetime,
                 "max_tokens": MAX_TOKENS,
                 "system": system,
                 "messages": messages,
+                **request_options(),
             }
             # The API requires ``tools`` whenever messages contain tool_use/tool_result blocks;
             # the second round sends the same tools (stable prompt-cache prefix) but forbids
             # calling them. https://docs.claude.com/en/agents-and-tools/tool-use/implement-tool-use#controlling-claudes-output
             kwargs["tools"] = tools
             if round_no == 1:
-                kwargs["tool_choice"] = {"type": "none"}
+                final_round(kwargs)
             with client.messages.stream(**kwargs) as stream:
                 final = stream.get_final_message()
             uses = [b for b in final.content if b.type == "tool_use"]

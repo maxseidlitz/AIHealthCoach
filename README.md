@@ -8,7 +8,8 @@ Selbst gehosteter, persönlicher Health-Coach (Apple Health + Kalender + Claude 
 - Einrichtung: [Server und Tailscale](docs/setup-server.md) · [Login](docs/setup-login.md) ·
   [Health Auto Export](docs/setup-health-auto-export.md) · [iOS-Sync-App](docs/setup-ios.md) ·
   [Push](docs/setup-push.md) · [Check-in-Kurzbefehl](docs/setup-checkin-shortcut.md) ·
-  [MCP / Claude Desktop](docs/setup-mcp.md) · [Backup und Restore](docs/setup-backup.md)
+  [MCP / Claude Desktop](docs/setup-mcp.md) · [Backup und Restore](docs/setup-backup.md) ·
+  [Coach mit Ollama](docs/setup-ollama.md)
 - Entscheidungen: [docs/adr/](docs/adr/) (u. a. [Export/Löschen/Restore](docs/adr/0007-export-delete-restore.md))
 - Arbeitsweise (Meilenstein-Loop): [docs/LOOP.md](docs/LOOP.md), Status: [docs/loop/STATUS.md](docs/loop/STATUS.md)
 
