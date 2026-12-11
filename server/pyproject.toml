@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Baseline – personal health coach backend"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "fastapi==0.165.1",
+    "fastapi==0.165.2",
     # uvicorn without [standard]: only the fast loop/parser, no watchfiles/websockets/dotenv/yaml.
     "uvicorn==0.55.0",
     "uvloop==0.23.0; sys_platform != 'win32'",
