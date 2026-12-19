@@ -7,6 +7,7 @@ Selbst gehosteter, persönlicher Health-Coach (Apple Health + Kalender + Claude 
 - UI-Prototyp: [docs/prototype/index.html](docs/prototype/index.html)
 - Einrichtung: [Server und Tailscale](docs/setup-server.md) · [Login](docs/setup-login.md) ·
   [Health Auto Export](docs/setup-health-auto-export.md) · [iOS-Sync-App](docs/setup-ios.md) ·
+  [Widgets](docs/setup-widgets.md) ·
   [Push](docs/setup-push.md) · [Check-in-Kurzbefehl](docs/setup-checkin-shortcut.md) ·
   [MCP / Claude Desktop](docs/setup-mcp.md) · [Backup und Restore](docs/setup-backup.md) ·
   [Coach mit Ollama](docs/setup-ollama.md)
