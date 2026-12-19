@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Coach</title>
+
+</head>
+<body>
+
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B1017}
+a{color:#5EEAD4}a:hover{color:#99F6E4}
+.tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;font-weight:500;text-decoration:none;min-height:44px}
+.lbl{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#9AA4B2}
+.card{background:#151C26;border:1px solid #1F2835;border-radius:18px}
+.sec{margin:0;font-size:17px;font-weight:600;color:#E8ECF1}
+.num{font-variant-numeric:tabular-nums}
+button{font-family:inherit}
+</style>
+
+<div style="width: 390px; height: 1290px; position: relative; overflow: hidden; background: #0B1017; color: #E8ECF1; font-family: Inter, -apple-system, system-ui, sans-serif; font-size: 15px; line-height: 1.45">
+<div style="padding: 56px 20px 110px; display: flex; flex-direction: column; gap: 24px">
+<header style="display: flex; justify-content: space-between; align-items: flex-end">
+<div>
+<div style="font-size: 14px; color: #9AA4B2">Läuft auf deinem Ollama</div>
+<h1 style="margin: 2px 0 0; font-size: 28px; font-weight: 700; letter-spacing: -0.02em">Coach</h1>
+</div>
+<span style="font-size: 12px; color: #9AA4B2">12 von 60 Anfragen heute</span>
+</header>
+
+<div style="display: flex; gap: 8px; overflow-x: auto; margin: 0 -20px; padding: 0 20px">
+<button style="flex: none; height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #2A3442; background: #151C26; color: #C9D1DB; font-size: 14px">Wie war meine Woche?</button>
+<button style="flex: none; height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #2A3442; background: #151C26; color: #C9D1DB; font-size: 14px">Plan für morgen</button>
+<button style="flex: none; height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #2A3442; background: #151C26; color: #C9D1DB; font-size: 14px">Warum ist die HRV tief?</button>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 14px">
+<div style="align-self: flex-end; max-width: 80%; padding: 11px 14px; border-radius: 18px 18px 6px 18px; background: #E8ECF1; color: #0B1017">Soll ich heute die Intervalle machen?</div>
+<div style="display: flex; gap: 8px; align-items: center; font-size: 13px; color: #8B95A3"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Hat gelesen: Tageswerte, Kalender, Pläne</div>
+<div style="align-self: flex-start; max-width: 88%; padding: 12px 14px; border-radius: 18px 18px 18px 6px; background: #151C26; border: 1px solid #1F2835; display: flex; flex-direction: column; gap: 8px">
+<div>Eher nicht. Deine HRV liegt mit 41 ms 8 unter deiner Baseline, und du hast nur 6:12 h geschlafen.</div>
+<div>Mein Vorschlag:</div>
+<ul style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px">
+<li>17:30 lockerer Lauf, 30 Min in Zone 2</li>
+<li>18:15 Health-Check mit 1 Min Atmung</li>
+<li>Intervalle auf Montag, wenn die Readiness über 70 liegt</li>
+</ul>
+</div>
+<div style="align-self: flex-start; display: flex; gap: 8px">
+<button style="height: 36px; padding: 0 14px; border-radius: 18px; border: 0; background: #13302C; color: #5EEAD4; font-size: 14px; font-weight: 600">In Pläne übernehmen</button>
+</div>
+</div>
+
+<div style="position: absolute; left: 0; right: 0; bottom: 84px; padding: 10px 16px; background: #0B1017; border-top: 1px solid #1F2835; display: flex; gap: 10px; align-items: center">
+<label for="ask" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Nachricht an den Coach</label>
+<input id="ask" placeholder="Frag deinen Coach …" style="flex: 1; height: 44px; border-radius: 22px; border: 1px solid #2A3442; background: #151C26; color: #E8ECF1; padding: 0 16px; font: 15px Inter, system-ui, sans-serif">
+<button aria-label="Senden" style="width: 44px; height: 44px; border-radius: 22px; border: 0; background: #5EEAD4; color: #0B1017; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+</div>
+
+</div>
+<nav aria-label="Hauptnavigation" style="position: absolute; left: 0; right: 0; bottom: 0; height: 84px; background: #0F151E; border-top: 1px solid #1F2835; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 8px 6px 22px; box-sizing: border-box">
+<a href="Heute.html" class="tab" style="color: #8B95A3"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Heute</span></a>
+<a href="Trends.html" class="tab" style="color: #8B95A3"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Trends</span></a>
+<a href="Coach.html" class="tab" style="color: #5EEAD4"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12z"/></svg><span>Coach</span></a>
+<a href="Plaene.html" class="tab" style="color: #8B95A3"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Pläne</span></a>
+<a href="Daten.html" class="tab" style="color: #8B95A3"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span>Daten</span></a>
+</nav>
+
+</div>
+
+
+</body>
+</html>

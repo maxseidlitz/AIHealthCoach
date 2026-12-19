@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Trends</title>
+
+</head>
+<body>
+
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B1017}
+a{color:#5EEAD4}a:hover{color:#99F6E4}
+.tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;font-weight:500;text-decoration:none;min-height:44px}
+.lbl{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#9AA4B2}
+.card{background:#151C26;border:1px solid #1F2835;border-radius:18px}
+.sec{margin:0;font-size:17px;font-weight:600;color:#E8ECF1}
+.num{font-variant-numeric:tabular-nums}
+button{font-family:inherit}
+</style>
+
+<div style="width: 390px; height: 1290px; position: relative; overflow: hidden; background: #0B1017; color: #E8ECF1; font-family: Inter, -apple-system, system-ui, sans-serif; font-size: 15px; line-height: 1.45">
+<div style="padding: 56px 20px 110px; display: flex; flex-direction: column; gap: 24px">
+<header>
+<div style="font-size: 14px; color: #9AA4B2">Letzte 30 Tage</div>
+<h1 style="margin: 2px 0 0; font-size: 28px; font-weight: 700; letter-spacing: -0.02em">Trends</h1>
+</header>
+
+<div role="tablist" aria-label="Messwert" style="display: flex; gap: 8px; overflow-x: auto; margin: 0 -20px; padding: 0 20px">
+<button role="tab" aria-selected="true" style="flex: none; height: 36px; padding: 0 14px; border-radius: 18px; border: 0; background: #E8ECF1; color: #0B1017; font-size: 14px; font-weight: 600">HRV</button>
+<button role="tab" aria-selected="false" style="flex: none; height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #2A3442; background: #151C26; color: #C9D1DB; font-size: 14px">Schlaf</button>
+<button role="tab" aria-selected="false" style="flex: none; height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #2A3442; background: #151C26; color: #C9D1DB; font-size: 14px">Ruhepuls</button>
+<button role="tab" aria-selected="false" style="flex: none; height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #2A3442; background: #151C26; color: #C9D1DB; font-size: 14px">Termin-Last</button>
+<button role="tab" aria-selected="false" style="flex: none; height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #2A3442; background: #151C26; color: #C9D1DB; font-size: 14px">Schritte</button>
+<button role="tab" aria-selected="false" style="flex: none; height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #2A3442; background: #151C26; color: #C9D1DB; font-size: 14px">Stress</button>
+</div>
+
+<section class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: #0F151E; border-radius: 10px; padding: 3px">
+<button style="height: 32px; border: 0; border-radius: 8px; background: transparent; color: #9AA4B2; font-size: 13px">14 T</button>
+<button style="height: 32px; border: 0; border-radius: 8px; background: #2A3442; color: #E8ECF1; font-size: 13px; font-weight: 600">30 T</button>
+<button style="height: 32px; border: 0; border-radius: 8px; background: transparent; color: #9AA4B2; font-size: 13px">60 T</button>
+<button style="height: 32px; border: 0; border-radius: 8px; background: transparent; color: #9AA4B2; font-size: 13px">90 T</button>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<div><div class="lbl">Schnitt</div><div class="num" style="font-size: 24px; font-weight: 700">48,3 <span style="font-size: 13px; font-weight: 500; color: #9AA4B2">ms</span></div></div>
+<div><div class="lbl">Min</div><div class="num" style="font-size: 24px; font-weight: 700">38</div></div>
+<div><div class="lbl">Max</div><div class="num" style="font-size: 24px; font-weight: 700">55</div></div>
+</div>
+<svg viewBox="-6 -6 330 176" width="100%" height="176" role="img" aria-label="HRV-Verlauf der letzten 30 Tage, Schnitt 48,3 ms, zuletzt 41 ms">
+<line x1="0" y1="63.3" x2="318" y2="63.3" stroke="#3A4556" stroke-dasharray="4 4"/>
+<polyline points="0.0,52.2 11.0,91.3 21.9,32.6 32.9,32.6 43.9,19.6 54.8,84.8 65.8,104.3 76.8,58.7 87.7,91.3 98.7,52.2 109.7,32.6 120.6,58.7 131.6,65.2 142.6,58.7 153.5,104.3 164.5,130.4 175.4,78.3 186.4,52.2 197.4,52.2 208.3,26.1 219.3,71.7 230.3,91.3 241.2,97.8 252.2,58.7 263.2,52.2 274.1,39.1 285.1,78.3 296.1,97.8 307.0,110.9 318.0,110.9" fill="none" stroke="#5EEAD4" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="318" cy="110.9" r="4.5" fill="#0B1017" stroke="#5EEAD4" stroke-width="2"/>
+</svg>
+<div style="display: flex; justify-content: space-between; font-size: 12px; color: #8B95A3"><span>5.11.</span><span>13.11.</span><span>21.11.</span><span>29.11.</span><span>4.12.</span></div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 12px">
+<h2 class="sec">Muster erkannt</h2>
+<div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 15px">Nach Tagen mit mehr als 5 h Terminen liegt deine HRV am Folgetag im Schnitt <b>7 ms niedriger</b>.</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; font-size: 14px"><span style="color: #C9D1DB">Nach ruhigen Tagen</span><span class="num">51 ms</span></div>
+<div style="height: 8px; border-radius: 4px; background: #252F3D"><div style="width: 78%; height: 8px; border-radius: 4px; background: #5EEAD4"></div></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; font-size: 14px"><span style="color: #C9D1DB">Nach vollen Tagen</span><span class="num">44 ms</span></div>
+<div style="height: 8px; border-radius: 4px; background: #252F3D"><div style="width: 67%; height: 8px; border-radius: 4px; background: #7C8BA1"></div></div>
+</div>
+<a href="Coach.html" style="font-size: 14px; font-weight: 600; text-decoration: none">Coach dazu fragen →</a>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 12px">
+<h2 class="sec">Workouts</h2>
+<div class="card" style="padding: 4px 16px">
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 14px 0; border-bottom: 1px solid #232C39"><div><div style="font-weight: 500">Laufen</div><div style="font-size: 13px; color: #9AA4B2">6 Einheiten · 3 h 10 Min</div></div><div class="num" style="color: #C9D1DB">38 km</div></div>
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 14px 0"><div><div style="font-weight: 500">Krafttraining</div><div style="font-size: 13px; color: #9AA4B2">4 Einheiten · 3 h</div></div><div class="num" style="color: #C9D1DB">1.240 kcal</div></div>
+</div>
+</section>
+
+</div>
+<nav aria-label="Hauptnavigation" style="position: absolute; left: 0; right: 0; bottom: 0; height: 84px; background: #0F151E; border-top: 1px solid #1F2835; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 8px 6px 22px; box-sizing: border-box">
+<a href="Heute.html" class="tab" style="color: #8B95A3"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Heute</span></a>
+<a href="Trends.html" class="tab" style="color: #5EEAD4"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Trends</span></a>
+<a href="Coach.html" class="tab" style="color: #8B95A3"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12z"/></svg><span>Coach</span></a>
+<a href="Plaene.html" class="tab" style="color: #8B95A3"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Pläne</span></a>
+<a href="Daten.html" class="tab" style="color: #8B95A3"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span>Daten</span></a>
+</nav>
+
+</div>
+
+
+</body>
+</html>
