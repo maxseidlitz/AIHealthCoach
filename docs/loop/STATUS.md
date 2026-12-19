@@ -11,7 +11,7 @@
 | M6 Agent-Jobs + Push | merged | claude/m6-agent | #7 | 2 |
 | M7 iOS-Sync-App | merged | claude/m7-ios | #8 | 2 |
 | M8 Härtung | merged | claude/m8-hardening | #9 | 1 |
-| M9 Ruhigeres Design (PWA) | in_progress | claude/project-thread-ojqrhh | – | 0 |
+| M9 Ruhigeres Design (PWA) | review_ready | claude/project-thread-ojqrhh | PR offen | 2 |
 | M10 Homescreen-Widgets (iOS) | geplant | – | – | 0 |
 
 ## Aktuelle Phase
@@ -54,3 +54,4 @@ M0–M8 und Ollama-Anbindung (#19) gemergt. 2026-12-19: M9 (Redesign PWA nach do
 2026-12-04 M5 | Code-Review MAJOR: Abschlussaufruf ohne tools bei tool_use-Blöcken (auch latent in M4); Security APPROVE + 9 MINOR | Fix-Runde 1 (tools + tool_choice none, Login atomar, Secure-Cookie, CSP, SW-URL, Push-Limit, Brief-Cooldown, expired-Checks) | Gate grün, 1201 Tests, E2E 11/11
 2026-12-04 M6 | Security MAJOR: Prompt-Injection über Kalendertitel → `remember` in autonomen Jobs; Code-Review APPROVE; 10 MINOR | Fix-Runde 1 (Job-Tool-Whitelist, Titel neutralisiert, Fehlercooldown, Chat-Reserve, Deadline, Briefing-Catch-up bis 12:00, ntfy/Backup/Doku) | Gate grün, 1589 Tests
 2026-12-04 M7 | Code-/Security-Review CHANGES_REQUESTED (Intervalllängen, Sleep-O(n·m), stabile Schlaf-ID, Schritte-Doppelzählung, Poison-Pill, Keychain/Redirect/Backup) | Fix-Runde 1 (Server-Caps, SleepIndex, SyncEngine/SleepPlanner/StepsPlanner im Core, Halbierung bei 4xx) | Gate grün, 59 Swift-Tests; App-Target nur per macOS-CI kompilierbar
+2026-12-19 M9 | Code-Review MAJOR: Touch-Ziele < 44px; 10 MINOR (R6-Abdeckung Agent-Log, reason/mcp-Tests, TZ-Maskierung, relativeTime Zukunft, Tabs-ARIA, Check-Datum, Kontrastpaare, Zeitspalte, M10-Zeile, CLAUDE.md); Security APPROVE (Font-Links in Design-Refs entfernt) | Fix-Runde 1 (::before-Trefferflächen + E2E-Prüfung, logReason-Test, TZ New York, …), Re-Review APPROVE | Gate grün, vitest 240, E2E 15/15
