@@ -30,8 +30,15 @@ public struct WidgetConfig: Equatable {
 
     /// `<base>/#heute` bzw. `<base>/#plaene` (opened in Safari when a widget is tapped).
     public func pwaURL(_ view: WidgetView) -> URL {
-        var comps = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)!
-        comps.path = Self.trimmedPath(comps.path) + "/"
+        Self.pwaURL(base: baseURL, view: view)
+    }
+
+    /// Same as `pwaURL(_:)` for an already validated server base URL (no token needed: the app opens
+    /// the PWA from the saved server URL, the token never leaves the app).
+    public static func pwaURL(base: URL, view: WidgetView) -> URL {
+        var comps = URLComponents(url: base, resolvingAgainstBaseURL: false)!
+        comps.path = trimmedPath(comps.path) + "/"
+        comps.query = nil
         comps.fragment = view.rawValue
         return comps.url!
     }

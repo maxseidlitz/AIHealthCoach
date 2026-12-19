@@ -91,30 +91,33 @@ final class AppModel: ObservableObject {
     // MARK: Widgets (M10, ADR 0009)
 
     /// Validates against the saved server URL and stores the token in the shared Keychain group.
-    func saveWidgetToken(_ token: String) {
+    /// Returns `true` only when the token was stored (the caller clears its input field then).
+    @discardableResult
+    func saveWidgetToken(_ token: String) -> Bool {
         guard let server = env.settings.load() else {
             widgetMessage = "Erst die Verbindung zum Server einrichten."
-            return
+            return false
         }
         let config: WidgetConfig
         do {
             config = try WidgetConfig.validate(urlString: server.baseURL.absoluteString, token: token)
         } catch let error as ServerConfigError {
             widgetMessage = Self.message(for: error)
-            return
+            return false
         } catch {
             widgetMessage = "Eingabe ungültig."
-            return
+            return false
         }
         do {
             try WidgetTokenStore.write(config.token)
         } catch {
             widgetMessage = "Das Widget-Token konnte nicht im Schlüsselbund gespeichert werden."
-            return
+            return false
         }
         hasWidgetToken = true
         widgetMessage = "Widget-Token gespeichert."
         reloadWidgets()
+        return true
     }
 
     func removeWidgetToken() {
@@ -134,11 +137,9 @@ final class AppModel: ObservableObject {
     /// Widget tap: `baseline://open?view=heute|plaene` -> `<server>/#<view>` in Safari.
     /// https://developer.apple.com/documentation/swiftui/view/onopenurl(perform:)
     func openDeepLink(_ url: URL) {
-        guard let view = WidgetConfig.view(fromDeepLink: url), let server = env.settings.load(),
-              let config = try? WidgetConfig.validate(urlString: server.baseURL.absoluteString, token: server.token)
-        else { return }
-        // Only the URL is used here; the token never leaves the app.
-        UIApplication.shared.open(config.pwaURL(view))
+        guard let view = WidgetConfig.view(fromDeepLink: url), let server = env.settings.load() else { return }
+        // Only the (already validated) base URL is used here; no token is involved.
+        UIApplication.shared.open(WidgetConfig.pwaURL(base: server.baseURL, view: view))
     }
 
     private static func message(for error: ServerConfigError) -> String {

@@ -39,8 +39,7 @@ struct StatusView: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
             Button("Widget-Token speichern") {
-                model.saveWidgetToken(widgetToken)
-                if model.hasWidgetToken { widgetToken = "" }
+                if model.saveWidgetToken(widgetToken) { widgetToken = "" }
             }
             .disabled(widgetToken.isEmpty)
             Button("Widgets aktualisieren") { model.reloadWidgets() }

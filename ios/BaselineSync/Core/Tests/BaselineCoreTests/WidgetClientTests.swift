@@ -51,6 +51,13 @@ final class WidgetConfigTests: XCTestCase {
         XCTAssertEqual(c.pwaURL(.heute).absoluteString, "https://h.example/app/#heute")
         XCTAssertEqual(try WidgetConfig.validate(urlString: "https://h.example", token: "t")
             .pwaURL(.plaene).absoluteString, "https://h.example/#plaene")
+        XCTAssertEqual(WidgetConfig.pwaURL(base: URL(string: "https://h.example/app//")!, view: .plaene)
+            .absoluteString, "https://h.example/app/#plaene")
+        XCTAssertEqual(WidgetConfig.pwaURL(base: URL(string: "https://h.example:8443")!, view: .heute)
+            .absoluteString, "https://h.example:8443/#heute")
+        let server = try ServerConfig.validate(urlString: "https://mac.tail1234.ts.net/", token: "ingest")
+        XCTAssertEqual(WidgetConfig.pwaURL(base: server.baseURL, view: .heute).absoluteString,
+                       "https://mac.tail1234.ts.net/#heute")
         XCTAssertEqual(WidgetConfig.deepLink(.plaene).absoluteString, "baseline://open?view=plaene")
         for v in WidgetView.allCases {
             XCTAssertEqual(WidgetConfig.view(fromDeepLink: WidgetConfig.deepLink(v)), v)
