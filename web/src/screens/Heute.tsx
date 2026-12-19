@@ -5,7 +5,7 @@ import { HealthCheckOverlay } from "../components/Overlay";
 import { coachErrorMessage } from "../errors";
 import { fmtHours, fmtNum, fmtSigned, fmtTime } from "../format";
 import { useAsync, useOnVisible } from "../hooks";
-import { greeting, healthCheckLabel, relativeTime } from "../labels";
+import { berlinYmd, greeting, healthCheckLabel, relativeTime, shortDayLabel } from "../labels";
 import { Markdown } from "../markdown";
 import type { HealthCheck, Overview, PlanItem, ReadinessLabel, Status } from "../types";
 
@@ -142,16 +142,25 @@ function Hero({ o, dH }: { o: Overview; dH: number | null }): ReactNode {
   );
 }
 
-function checkRow(c: HealthCheck, onMeasure: (c: HealthCheck) => void): ReactNode {
+/** Berlin day of a check's due time (YYYY-MM-DD), or null without a due time. */
+function checkDay(c: HealthCheck): string | null {
+  return c.due_at ? berlinYmd(new Date(c.due_at)) : null;
+}
+
+/** Health-check row; `date` is the overview day. A due time on another day gets "Mo 21.12." in the sub line. */
+function checkRow(c: HealthCheck, date: string, onMeasure: (c: HealthCheck) => void): ReactNode {
   const done = c.status === "done";
   const waiting = !done && c.performed_at !== null;
   const label = healthCheckLabel(c.kind);
   const time = c.due_at ? fmtTime(c.due_at) : "–";
+  const day = checkDay(c);
+  const withDay = (text: string | null): string | undefined =>
+    [day && day !== date ? shortDayLabel(day) : null, text].filter((x): x is string => !!x).join(" · ") || undefined;
   if (done) {
     const res = c.result
       ? `HRV ${fmtNum(c.result.hrv_ms, 0)} ms${c.result.delta_ms !== null ? ` · ${fmtSigned(c.result.delta_ms, 0)} ms seit heute Morgen` : ""}`
       : "Ergebnis liegt vor";
-    return <ListRow key={`c${c.id}`} time={time} title="Health-Check erledigt" sub={`${label} · ${res}`} trailing={<Icon name="check" color="var(--teal)" />} />;
+    return <ListRow key={`c${c.id}`} time={time} title="Health-Check erledigt" sub={withDay(`${label} · ${res}`)} trailing={<Icon name="check" color="var(--teal)" />} />;
   }
   if (waiting) {
     return (
@@ -159,7 +168,7 @@ function checkRow(c: HealthCheck, onMeasure: (c: HealthCheck) => void): ReactNod
         key={`c${c.id}`}
         time={time}
         title={`Health-Check: ${label}`}
-        sub="Gemessen – wartet auf Watch-Daten. Das Ergebnis erscheint nach dem nächsten Sync."
+        sub={withDay("Gemessen – wartet auf Watch-Daten. Das Ergebnis erscheint nach dem nächsten Sync.")}
       />
     );
   }
@@ -168,7 +177,7 @@ function checkRow(c: HealthCheck, onMeasure: (c: HealthCheck) => void): ReactNod
       key={`c${c.id}`}
       time={time}
       title={`Health-Check: ${label}`}
-      sub={c.reason ?? undefined}
+      sub={withDay(c.reason)}
       trailing={
         <button className="btn sm" data-measure={c.id} onClick={() => onMeasure(c)}>
           Starten
@@ -186,8 +195,8 @@ function planRow(p: PlanItem): ReactNode {
 function TodayList({ o, plan, planError, onMeasure }: { o: Overview; plan: PlanItem[] | null; planError: boolean; onMeasure: (c: HealthCheck) => void }): ReactNode {
   const checks = o.health_checks.filter((c) => c.status !== "expired");
   const items: { key: string; node: ReactNode }[] = [
-    ...(plan ?? []).filter((p) => p.date === o.date).map((p) => ({ key: p.time ?? "99:99", node: planRow(p) })),
-    ...checks.map((c) => ({ key: c.due_at ? fmtTime(c.due_at) : "99:99", node: checkRow(c, onMeasure) })),
+    ...(plan ?? []).filter((p) => p.date === o.date).map((p) => ({ key: `${o.date} ${p.time ?? "99:99"}`, node: planRow(p) })),
+    ...checks.map((c) => ({ key: `${checkDay(c) ?? o.date} ${c.due_at ? fmtTime(c.due_at) : "99:99"}`, node: checkRow(c, o.date, onMeasure) })),
   ];
   items.sort((a, b) => a.key.localeCompare(b.key));
   return (
