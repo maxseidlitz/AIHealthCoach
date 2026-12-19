@@ -18,7 +18,7 @@ from app.config import get_settings
 
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 
-RESERVED_PREFIXES = frozenset({"api", "mcp", "ingest", "health"})
+RESERVED_PREFIXES = frozenset({"api", "mcp", "ingest", "health", "widget"})
 CSP = (
     "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
     "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; "

@@ -21,6 +21,7 @@ from app.api import (
     routes_plan,
     routes_today,
     routes_trends,
+    routes_widget,
 )
 from app.coach import routes as routes_coach
 from app.coach.client import build_client_or_none
@@ -93,6 +94,7 @@ app.include_router(routes_trends.router)
 app.include_router(routes_plan.router)
 app.include_router(routes_data.router)
 app.include_router(routes_export.router)
+app.include_router(routes_widget.router)
 
 # MCP at /mcp (exact path and every sub-path), authenticated inside ``mcp_app`` (Bearer MCP_TOKEN).
 # A Mount alone would redirect "/mcp" to "/mcp/" (307), which breaks POST clients.

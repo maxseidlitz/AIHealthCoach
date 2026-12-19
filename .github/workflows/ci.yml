@@ -86,6 +86,11 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -project BaselineSync.xcodeproj -scheme BaselineSync \
-            -destination 'generic/platform=iOS Simulator' \
+            -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO build > xcodebuild.log 2>&1 || { tail -n 200 xcodebuild.log; exit 1; }
           tail -n 20 xcodebuild.log
+      - name: Check widget extension is embedded
+        working-directory: ios/BaselineSync
+        run: |
+          appex=build/Build/Products/Debug-iphonesimulator/BaselineSync.app/PlugIns/BaselineWidgets.appex
+          test -d "$appex" || { echo "missing $appex"; exit 1; }

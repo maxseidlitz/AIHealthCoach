@@ -24,11 +24,15 @@ struct BaselineSyncApp: App {
 
     var body: some Scene {
         WindowGroup {
-            if model.isConfigured {
-                StatusView(model: model)
-            } else {
-                OnboardingView(model: model)
+            Group {
+                if model.isConfigured {
+                    StatusView(model: model)
+                } else {
+                    OnboardingView(model: model)
+                }
             }
+            // Widget taps (baseline://open?view=…, scheme registered in Info.plist CFBundleURLTypes).
+            .onOpenURL { url in model.openDeepLink(url) }
         }
         .onChange(of: scenePhase) { _, phase in
             guard model.isConfigured else { return }
