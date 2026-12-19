@@ -113,7 +113,7 @@ export function Plaene({ onAsk }: { onAsk: (q: string) => void }): ReactNode {
         <div className="bar" role="progressbar" aria-label="Erledigt" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={done}>
           <i style={{ width: `${items.length ? (done / items.length) * 100 : 0}%` }} />
         </div>
-        <button type="button" className="link" style={{ alignSelf: "flex-start", fontWeight: 600, minHeight: 32 }} onClick={() => onAsk(ADJUST_PROMPT)}>
+        <button type="button" className="link" style={{ alignSelf: "flex-start", fontWeight: 600 }} onClick={() => onAsk(ADJUST_PROMPT)}>
           Vom Coach anpassen lassen →
         </button>
         {err && (
@@ -134,7 +134,7 @@ export function Plaene({ onAsk }: { onAsk: (q: string) => void }): ReactNode {
           <div className="mini">{planDayLabel(date, today)}</div>
           <ListCard>
             {list.map((p) => (
-              <div className="li" key={p.id} data-plan={p.id} style={{ gridTemplateColumns: "24px 44px minmax(0,1fr) auto", gap: 12, padding: "13px 0" }}>
+              <div className="li" key={p.id} data-plan={p.id} style={{ gridTemplateColumns: "28px 52px minmax(0,1fr) auto", gap: 12, padding: "13px 0" }}>
                 <CheckCircle p={p} onToggle={() => void toggle(p)} />
                 <div className="t">{p.time}</div>
                 <div style={{ opacity: p.done ? 0.6 : 1 }}>

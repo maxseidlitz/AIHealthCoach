@@ -110,6 +110,9 @@ const page = await ctx.newPage();
 const consoleErrors = [];
 page.on("pageerror", (e) => consoleErrors.push(String(e)));
 const snap = (n) => page.screenshot({ path: join(shots, n + ".png"), fullPage: true });
+// M9 R6: internal identifiers such as `breathing_1min` must never be visible.
+const rawIdentifiers = () =>
+  page.evaluate(() => (document.querySelector("#app").innerText.match(/\b[a-z]+_[a-z0-9_]+\b/g) ?? []).slice(0, 5));
 const tab = async (v) => {
   await page.click(`#tabs [data-v="${v}"]`);
   await page.waitForTimeout(150);
@@ -279,13 +282,54 @@ try {
         const bottom = Math.max(...els.map((e) => e.getBoundingClientRect().bottom));
         const dock = document.querySelector(".dock");
         const limit = dock ? dock.getBoundingClientRect().top : bar.top;
-        const raw = (document.querySelector("#app").innerText.match(/\b[a-z]+_[a-z0-9_]+\b/g) ?? []).slice(0, 5);
-        return { docked, bottom, limit, raw };
+        return { docked, bottom, limit };
       });
+      const raw = await rawIdentifiers();
       assert(r.docked, `${v}: tab bar not docked to the bottom`);
       assert(r.bottom <= r.limit + 1, `${v}: content bottom ${r.bottom} is under the bar/dock at ${r.limit}`);
-      assert(r.raw.length === 0, `${v}: raw identifiers visible: ${r.raw.join(", ")}`);
+      assert(raw.length === 0, `${v}: raw identifiers visible: ${raw.join(", ")}`);
     }
+  });
+
+  // M9 "Touch-Ziele >= 44px": every visible control (tab bar included) must take taps on a 44x44
+  // area around its centre. Hit-tested with elementFromPoint, so transparent ::before hit layers
+  // count (a pseudo-element hit-tests as its element) and clipping or overlapping elements do not.
+  // Inline links inside running text are exempt (WCAG 2.5.8 inline exception).
+  await step("touch targets: every control has a hit area >= 44x44 on all screens", async () => {
+    const bad = [];
+    for (const v of ["heute", "trends", "coach", "plaene", "daten"]) {
+      await tab(v);
+      await page.waitForTimeout(400);
+      const r = await page.evaluate(() => {
+        const out = [];
+        const sel = 'button, a[href], [role="switch"], input[type="checkbox"]';
+        const els = [...document.querySelectorAll(`#app ${sel}, #tabs ${sel}`)].filter((e) => {
+          const s = getComputedStyle(e);
+          if (e.getClientRects().length === 0 || s.visibility === "hidden") return false;
+          return !(e.tagName === "A" && s.display === "inline");
+        });
+        for (const e of els) {
+          e.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+          const b = e.getBoundingClientRect();
+          const cx = b.left + b.width / 2;
+          const cy = b.top + b.height / 2;
+          const pts = [[cx - 21, cy], [cx + 21, cy], [cx, cy - 21], [cx, cy + 21]];
+          const miss = pts.filter(([x, y]) => {
+            const hit = document.elementFromPoint(x, y);
+            return !(hit && (hit === e || e.contains(hit)));
+          });
+          if (miss.length) {
+            const name = (e.getAttribute("aria-label") || e.textContent || e.id || e.className).trim().slice(0, 30);
+            out.push(`${e.tagName.toLowerCase()} "${name}" ${Math.round(b.width)}x${Math.round(b.height)}`);
+          }
+        }
+        window.scrollTo(0, 0);
+        return { n: els.length, out };
+      });
+      assert(r.n > 0, `${v}: no controls found`);
+      bad.push(...r.out.map((x) => `${v}: ${x}`));
+    }
+    assert(bad.length === 0, `${bad.length} controls below 44x44:\n${bad.slice(0, 12).join("\n")}`);
   });
 
   await step("daten: export download, delete-all dialog needs the exact phrase", async () => {
@@ -318,6 +362,18 @@ try {
     assert(left === 0, "plan items must be gone, got " + left);
     assert((await page.isChecked("#share")) !== undefined, "settings card still rendered");
     await snap("10-deleted");
+  });
+
+  // M9 R6 for the agent log: after delete-all it holds the api/delete_all_data entry.
+  await step("daten: agent log after delete-all shows German names only", async () => {
+    await page.reload();
+    await page.waitForSelector("#tabs");
+    await tab("daten");
+    await page.waitForSelector("#agentlog");
+    if ((await page.locator("#logAll").count()) > 0) await page.click("#logAll");
+    await page.waitForSelector("#agentlog >> text=/alle Daten gelöscht/");
+    const raw = await rawIdentifiers();
+    assert(raw.length === 0, `daten: raw identifiers visible: ${raw.join(", ")}`);
   });
 
   await step("auth: 401 returns to login, logout works", async () => {

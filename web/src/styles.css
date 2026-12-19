@@ -52,7 +52,7 @@ h2{font-size:17px;font-weight:600;margin:0}
 .section{display:flex;flex-direction:column;gap:12px}
 .sec-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .sec-head h2{font-size:17px;font-weight:600}
-.link{background:none;border:0;padding:0;min-height:44px;color:var(--teal);font-size:14px;font-weight:500;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.link{background:none;border:0;padding:0;min-height:44px;min-width:44px;justify-content:center;color:var(--teal);font-size:14px;font-weight:500;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
 
 /* Lists instead of stacked tiles: time column + divider. */
 .list{padding:0 16px}
@@ -80,7 +80,7 @@ h2{font-size:17px;font-weight:600;margin:0}
 
 /* --- controls --- */
 .btn{height:44px;padding:0 16px;border-radius:12px;border:0;background:var(--ink);color:var(--bg);font-size:15px;font-weight:600;cursor:pointer}
-.btn.sm{height:36px;padding:0 14px;border-radius:18px;font-size:14px}
+.btn.sm{height:36px;min-width:44px;padding:0 14px;border-radius:18px;font-size:14px;position:relative}
 .btn.gl{background:var(--card2);color:var(--ink);border:1px solid var(--card2-line)}
 .btn.danger{background:transparent;color:var(--danger);border:1px solid var(--danger-line)}
 .btn[disabled]{opacity:.5;cursor:default}
@@ -90,17 +90,26 @@ h2{font-size:17px;font-weight:600;margin:0}
 
 .chip{display:inline-flex;align-items:center;padding:4px 10px;border-radius:10px;background:var(--card2);color:var(--ink2);font-size:12px}
 /* Single-line horizontally scrolling chip row. */
-.hscroll{display:flex;gap:8px;overflow-x:auto;margin:0 -20px;padding:0 20px;scrollbar-width:none}
+/* Vertical padding keeps the 44px hit layer of the chips inside the scroll container's clip box. */
+.hscroll{display:flex;gap:8px;overflow-x:auto;margin:-4px -20px;padding:4px 20px;scrollbar-width:none}
 .hscroll::-webkit-scrollbar{display:none}
-.hscroll button{flex:none;height:36px;padding:0 14px;border-radius:18px;border:1px solid var(--card2-line);background:var(--card);color:var(--ink2);font-size:14px;cursor:pointer}
+.hscroll button{flex:none;height:36px;min-width:44px;padding:0 14px;border-radius:18px;border:1px solid var(--card2-line);background:var(--card);color:var(--ink2);font-size:14px;cursor:pointer;position:relative}
 .hscroll button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 
-.seg{display:flex;gap:6px;flex-wrap:wrap}
-.seg button{height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--card2-line);background:var(--card2);color:var(--ink2);font-size:13px;font-weight:500;cursor:pointer}
+.seg{display:flex;gap:8px 6px;flex-wrap:wrap}
+.seg button{height:36px;min-width:44px;padding:0 12px;border-radius:18px;border:1px solid var(--card2-line);background:var(--card2);color:var(--ink2);font-size:13px;font-weight:500;cursor:pointer;position:relative}
 .seg button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 
 .lv{flex:1;height:44px;border-radius:12px;border:1px solid var(--card2-line);background:var(--card2);color:var(--ink);font-size:15px;font-weight:600;cursor:pointer}
 .lv.on{background:var(--ink);color:var(--bg)}
+
+/* Touch targets >= 44x44 (M9): visually smaller controls get a transparent, centred 44px hit
+   layer. A pseudo-element hit-tests as its element, so taps on it reach the control.
+   The control needs position:relative. */
+.btn.sm::before,.hscroll button::before,.seg button::before,.rng button::before,.switch::before{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
+.rng{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--tab-bg);border-radius:10px;padding:3px}
+.rng button{position:relative;height:32px;border:0;border-radius:8px;background:transparent;color:var(--mut);font-size:13px;font-weight:400;cursor:pointer}
+.rng button.on{background:var(--card2-line);color:var(--ink);font-weight:600}
 
 /* Switch (role="switch"). */
 .switch{width:50px;height:30px;border-radius:15px;border:0;background:var(--card2-line);position:relative;padding:0;cursor:pointer;flex:none}

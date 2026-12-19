@@ -51,30 +51,12 @@ function groupWorkouts(ws: readonly Workout[]): WorkoutGroup[] {
 
 function RangeControl({ range, onChange }: { range: number; onChange: (n: number) => void }): ReactNode {
   return (
-    <div role="group" aria-label="Zeitraum" style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", background: "var(--tab-bg)", borderRadius: 10, padding: 3 }}>
-      {RANGES.map((n) => {
-        const on = n === range;
-        return (
-          <button
-            key={n}
-            data-r={n}
-            aria-pressed={on}
-            onClick={() => onChange(n)}
-            style={{
-              height: 32,
-              border: 0,
-              borderRadius: 8,
-              background: on ? "var(--card2-line)" : "transparent",
-              color: on ? "var(--ink)" : "var(--mut)",
-              fontSize: 13,
-              fontWeight: on ? 600 : 400,
-              cursor: "pointer",
-            }}
-          >
-            {n} T
-          </button>
-        );
-      })}
+    <div role="group" aria-label="Zeitraum" className="rng">
+      {RANGES.map((n) => (
+        <button key={n} type="button" data-r={n} aria-pressed={n === range} className={n === range ? "on" : ""} onClick={() => onChange(n)}>
+          {n} T
+        </button>
+      ))}
     </div>
   );
 }
@@ -100,9 +82,9 @@ export function Trends({ onAsk }: { onAsk: (q: string) => void }): ReactNode {
     <>
       <ScreenHead sub={`Letzte ${range} Tage`} title="Trends" />
 
-      <div className="hscroll" role="tablist" aria-label="Messwert">
+      <div className="hscroll" role="group" aria-label="Messwert">
         {(Object.keys(MET) as Metric[]).map((k) => (
-          <button key={k} role="tab" aria-selected={k === metric} className={k === metric ? "on" : ""} data-m={k} onClick={() => setMetric(k)}>
+          <button key={k} type="button" aria-pressed={k === metric} className={k === metric ? "on" : ""} data-m={k} onClick={() => setMetric(k)}>
             {MET[k][0]}
           </button>
         ))}
