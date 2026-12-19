@@ -91,7 +91,7 @@ Neues Token erzeugen, in `deploy/.env` ersetzen, `docker compose -f deploy/docke
 
 ## Datenschutz
 
-Die Widgets zeigen Gesundheitswerte auf dem Homescreen und Sperrbildschirm – auch bei gesperrtem iPhone. Wer das nicht möchte, nimmt für den Sperrbildschirm kein Baseline-Widget. Der Widget-Stand liegt nur im App-Group-Container auf dem iPhone; Token, URL und Werte werden nie geloggt.
+Die Sperrbildschirm-Widgets blenden ihre Werte aus, solange das iPhone gesperrt ist (`privacySensitive`); nach dem Entsperren erscheinen sie. Die Homescreen-Widgets zeigen die Werte, sobald der Homescreen sichtbar ist. Der Widget-Stand liegt nur im App-Group-Container auf dem iPhone; Token, URL und Werte werden nie geloggt.
 
 ## Manuell zu prüfen (Abnahme W7)
 

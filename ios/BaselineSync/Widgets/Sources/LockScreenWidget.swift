@@ -30,6 +30,9 @@ struct LockScreenWidgetView: View {
                 rectangular
             }
         }
+        // Health values are hidden while the iPhone is locked (redacted by the system).
+        // https://developer.apple.com/documentation/swiftui/view/privacysensitive(_:)
+        .privacySensitive()
         .widgetURL(WidgetConfig.deepLink(.heute))
         .redacted(reason: entry.isPlaceholder ? .placeholder : [])
         // https://developer.apple.com/documentation/widgetkit/accessorywidgetbackground
