@@ -23,7 +23,8 @@ Assumptions where the contract is silent (reported to the orchestrator):
 * "ab jetzt" is inclusive (an item at exactly ``now`` is still "next").
 * Health checks in ``next`` are limited to today (``time`` is ``HH:MM`` without a date).
 * ``type`` is the lower-case plan type; a ``breathing_1min`` check has type ``wellness``.
-* An empty ``WIDGET_TOKEN`` counts as "not configured" (503), like the other tokens.
+* An empty ``WIDGET_TOKEN`` or one shorter than 32 chars counts as "not configured" (503), like
+  the other tokens.
 """
 
 from __future__ import annotations
@@ -230,6 +231,22 @@ def test_widget_503_with_empty_setting(
     configure_widget_token(monkeypatch, "")
     for headers in ({}, {"Authorization": "Bearer "}, {"Authorization": "Bearer"}):
         assert app_client.get(WIDGET_URL, headers=headers).status_code == 503
+
+
+def test_widget_503_with_short_setting(
+    app_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Like API_TOKEN/MCP_TOKEN: a token shorter than 32 chars counts as not configured,
+    # even when the request presents exactly that token.
+    short = "x" * 31
+    configure_widget_token(monkeypatch, short)
+    for headers in ({}, {"Authorization": f"Bearer {short}"}):
+        resp = app_client.get(WIDGET_URL, headers=headers)
+        assert resp.status_code == 503
+        assert resp.json()["detail"] == "widget not configured"
+    configure_widget_token(monkeypatch, "y" * 32)
+    resp = app_client.get(WIDGET_URL, headers={"Authorization": f"Bearer {'y' * 32}"})
+    assert resp.status_code == 200
 
 
 @pytest.mark.parametrize(

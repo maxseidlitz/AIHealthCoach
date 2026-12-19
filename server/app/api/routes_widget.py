@@ -1,7 +1,8 @@
 """``GET /widget/summary``: read-only summary for the iOS home-screen widgets (M10, ADR 0009).
 
 Auth: ``Authorization: Bearer <WIDGET_TOKEN>`` (constant-time compare); 503 when the setting is
-unset, 401 when the token is missing or wrong. No cookie auth, no LLM call, nothing is logged.
+unset or shorter than ``MIN_TOKEN_LENGTH`` (32), 401 when the token is missing or wrong. No
+cookie auth, no LLM call, nothing is logged.
 All values come from ``get_ui_overview`` (same sources and formulas as ``GET /api/overview``,
 including the lazy health-check resolution); this module only selects and reshapes them.
 Contract: docs/loop/m10-plan.md ("Server-Vertrag").
@@ -19,6 +20,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.auth import MIN_TOKEN_LENGTH
 from app.api.common import iso_z
 from app.api.overview import get_ui_overview
 from app.config import get_settings
@@ -46,10 +48,10 @@ _NO_STORE = {"Cache-Control": "no-store"}
 def require_widget_token(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
 ) -> None:
-    """503 if ``WIDGET_TOKEN`` is unset or empty, 401 if missing or wrong (constant-time)."""
+    """503 if ``WIDGET_TOKEN`` is unset or too short, 401 if missing or wrong (constant-time)."""
     configured = get_settings().widget_token
     expected = configured.get_secret_value() if configured is not None else ""
-    if not expected:
+    if len(expected) < MIN_TOKEN_LENGTH:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="widget not configured",

@@ -23,9 +23,9 @@ class Settings(BaseSettings):
     api_token: SecretStr | None = None
     # Optional comma-separated Host header values ("host" or "host:*"); when set, the MCP SDK's
     # DNS-rebinding host check is enabled for exactly these hosts (see app.mcp_server).
-    # Bearer token for GET /widget/summary (iOS widgets, ADR 0009); unset or empty -> 503.
-    widget_token: SecretStr | None = None
     mcp_allowed_hosts: str = ""
+    # Bearer token for GET /widget/summary (iOS widgets, ADR 0009); unset or < 32 chars -> 503.
+    widget_token: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
 
     # Ingest: maximum accepted request body size in bytes (larger bodies → 413)
