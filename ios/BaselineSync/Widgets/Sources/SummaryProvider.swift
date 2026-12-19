@@ -9,7 +9,7 @@ struct SummaryEntry: TimelineEntry {
         case unconfigured
         /// Fetch failed and there is no snapshot to fall back to.
         case unavailable(WidgetFetchError)
-        /// `asOf` ("Stand HH:MM") is set when the data comes from the fallback snapshot or is stale.
+        /// `asOf` ("Stand HH:MM", "Stand gestern HH:MM") is set for fallback, stale or previous-day data.
         case summary(WidgetSummary, asOf: String?)
     }
 
@@ -118,9 +118,15 @@ enum SummaryDataSource {
         return Timeline(entries: entries, policy: .after(policy.nextRefresh(after: now, succeeded: succeeded)))
     }
 
+    /// "Stand …" when the data comes from the fallback, is stale or belongs to an earlier day ("Stand gestern
+    /// HH:MM"); `next` only keeps the items still ahead at `date` (also for fresh data).
     static func entry(for snapshot: WidgetSnapshot, at date: Date, fromFallback: Bool) -> SummaryEntry {
         let stale = policy.isStale(fetchedAt: snapshot.fetchedAt, now: date)
-        let asOf = (fromFallback || stale) ? WidgetFormatter.asOf(snapshot.fetchedAt) : nil
-        return SummaryEntry(date: date, content: .summary(snapshot.summary, asOf: asOf))
+        let otherDay = snapshot.summary.date != WidgetFormatter.localDay(date)
+        let asOf = (fromFallback || stale || otherDay)
+            ? WidgetFormatter.asOf(fetchedAt: snapshot.fetchedAt, now: date) : nil
+        var summary = snapshot.summary
+        summary.next = WidgetFormatter.upcoming(summary.next, summaryDate: summary.date, now: date)
+        return SummaryEntry(date: date, content: .summary(summary, asOf: asOf))
     }
 }

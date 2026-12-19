@@ -49,6 +49,64 @@ final class WidgetFormatterTests: XCTestCase {
         XCTAssertEqual(WidgetFormatter.asOf(date("2026-12-04T23:30:00Z")), "Stand 00:30")
     }
 
+    func testAsOfRelativeToNow() {
+        let now = date("2026-12-04T14:00:00Z")  // 15:00 Berlin
+        XCTAssertEqual(WidgetFormatter.asOf(fetchedAt: date("2026-12-04T06:42:00Z"), now: now), "Stand 07:42")
+        XCTAssertEqual(WidgetFormatter.asOf(fetchedAt: date("2026-12-03T21:10:00Z"), now: now), "Stand gestern 22:10")
+        XCTAssertEqual(WidgetFormatter.asOf(fetchedAt: date("2026-12-02T21:10:00Z"), now: now), "Stand 2.12. 22:10")
+        // Berlin midnight, not UTC: 23:30Z on Dec 3 is already Dec 4 00:30 local.
+        XCTAssertEqual(WidgetFormatter.asOf(fetchedAt: date("2026-12-03T23:30:00Z"), now: now), "Stand 00:30")
+        // Just after local midnight, the evening before is "gestern".
+        XCTAssertEqual(WidgetFormatter.asOf(fetchedAt: date("2026-12-03T22:50:00Z"),
+                                            now: date("2026-12-03T23:05:00Z")), "Stand gestern 23:50")
+        // Year boundary and DST (summer time, UTC+2).
+        XCTAssertEqual(WidgetFormatter.asOf(fetchedAt: date("2026-12-31T20:00:00Z"),
+                                            now: date("2027-01-01T08:00:00Z")), "Stand gestern 21:00")
+        XCTAssertEqual(WidgetFormatter.asOf(fetchedAt: date("2026-06-28T06:05:00Z"),
+                                            now: date("2026-07-01T10:00:00Z")), "Stand 28.6. 08:05")
+    }
+
+    func testLocalDay() {
+        XCTAssertEqual(WidgetFormatter.localDay(date("2026-12-04T22:59:00Z")), "2026-12-04")
+        XCTAssertEqual(WidgetFormatter.localDay(date("2026-12-04T23:00:00Z")), "2026-12-05")
+        XCTAssertEqual(WidgetFormatter.localDay(date("2026-07-01T21:59:00Z")), "2026-07-01")
+        XCTAssertEqual(WidgetFormatter.localDay(date("2026-07-01T22:00:00Z")), "2026-07-02")
+    }
+
+    func testUpcomingDropsPassedItems() {
+        let items = [
+            WidgetNextItem(time: "17:30", title: "Lauf", kind: .plan, type: "training"),
+            WidgetNextItem(time: "18:15", title: "1 Min Atmung", kind: .healthCheck, type: "wellness"),
+            WidgetNextItem(time: "22:30", title: "Bildschirm aus", kind: .plan, type: "wellness"),
+        ]
+        let titles = { (now: String, day: String) in
+            WidgetFormatter.upcoming(items, summaryDate: day, now: date(now)).map(\.title)
+        }
+        // 16:00 Berlin: all ahead.
+        XCTAssertEqual(titles("2026-12-04T15:00:00Z", "2026-12-04"), ["Lauf", "1 Min Atmung", "Bildschirm aus"])
+        // 18:15:40 Berlin: an item at exactly the current minute is still ahead (inclusive, like the server).
+        XCTAssertEqual(titles("2026-12-04T17:15:40Z", "2026-12-04"), ["1 Min Atmung", "Bildschirm aus"])
+        // 18:16 Berlin.
+        XCTAssertEqual(titles("2026-12-04T17:16:00Z", "2026-12-04"), ["Bildschirm aus"])
+        // Next morning: yesterday's summary has nothing ahead.
+        XCTAssertEqual(titles("2026-12-05T06:00:00Z", "2026-12-04"), [])
+        // Device clock behind the server's day: keep everything.
+        XCTAssertEqual(titles("2026-12-04T22:30:00Z", "2026-12-05"), ["Lauf", "1 Min Atmung", "Bildschirm aus"])
+        // Summer time (UTC+2): 17:29 local keeps the 17:30 item.
+        XCTAssertEqual(titles("2026-07-01T15:29:00Z", "2026-07-01"), ["Lauf", "1 Min Atmung", "Bildschirm aus"])
+    }
+
+    func testUpcomingKeepsUnparseableTimes() {
+        let odd = WidgetNextItem(time: "abends", title: "X", kind: .plan, type: "wellness")
+        XCTAssertEqual(WidgetFormatter.upcoming([odd], summaryDate: "2026-12-04",
+                                                now: date("2026-12-04T22:00:00Z")), [odd])
+        XCTAssertEqual(WidgetFormatter.minutesOfDay("00:00"), 0)
+        XCTAssertEqual(WidgetFormatter.minutesOfDay("23:59"), 1439)
+        for bad in ["24:00", "7:30", "07:60", "0730", "", "+1:30", "07:3a"] {
+            XCTAssertNil(WidgetFormatter.minutesOfDay(bad), bad)
+        }
+    }
+
     func testLockScreenLine() {
         XCTAssertEqual(WidgetFormatter.lockScreenLine(widgetSample()), "HRV 41 · Schlaf 6:12")
         XCTAssertEqual(WidgetFormatter.lockScreenLine(widgetSample(hrv: 40.6, sleep: nil)), "HRV 41")

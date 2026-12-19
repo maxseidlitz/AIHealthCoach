@@ -93,6 +93,64 @@ public enum WidgetFormatter {
         "Stand \(clock(fetchedAt, timeZone: timeZone))"
     }
 
+    /// "Stand 07:42" when fetched on the local day of `now`, "Stand gestern 07:42" for the day before,
+    /// "Stand 3.12. 07:42" for anything older (or a fetch time after `now`'s day, e.g. clock changes).
+    public static func asOf(fetchedAt: Date, now: Date, timeZone: TimeZone = berlin) -> String {
+        let cal = calendar(timeZone)
+        let time = clock(fetchedAt, timeZone: timeZone)
+        let fetchedDay = cal.startOfDay(for: fetchedAt)
+        let today = cal.startOfDay(for: now)
+        if fetchedDay == today { return "Stand \(time)" }
+        if let yesterday = cal.date(byAdding: .day, value: -1, to: today), fetchedDay == yesterday {
+            return "Stand gestern \(time)"
+        }
+        let c = cal.dateComponents([.day, .month], from: fetchedAt)
+        return "Stand \(c.day ?? 0).\(c.month ?? 0). \(time)"
+    }
+
+    /// Local calendar day `YYYY-MM-DD` (same format as `WidgetSummary.date`).
+    public static func localDay(_ date: Date, timeZone: TimeZone = berlin) -> String {
+        let c = calendar(timeZone).dateComponents([.year, .month, .day], from: date)
+        let y = c.year ?? 0, m = c.month ?? 0, d = c.day ?? 0
+        return "\(y)-" + (m < 10 ? "0\(m)" : "\(m)") + "-" + (d < 10 ? "0\(d)" : "\(d)")
+    }
+
+    /// The `next` items still ahead at `now`, mirroring the server rule ("ab jetzt", inclusive, minute
+    /// precision, server/app/api/routes_widget.py `_next_items`):
+    /// - summary of an earlier day: nothing is ahead any more -> `[]`;
+    /// - summary of today: items with `time >= now` (HH:MM, local); an unparseable time is kept;
+    /// - summary of a later day (device clock behind the server): all items.
+    public static func upcoming(
+        _ items: [WidgetNextItem], summaryDate: String, now: Date, timeZone: TimeZone = berlin
+    ) -> [WidgetNextItem] {
+        let today = localDay(now, timeZone: timeZone)
+        // `YYYY-MM-DD` compares chronologically as a string.
+        if summaryDate < today { return [] }
+        if summaryDate > today { return items }
+        let c = calendar(timeZone).dateComponents([.hour, .minute], from: now)
+        let nowMinutes = (c.hour ?? 0) * 60 + (c.minute ?? 0)
+        return items.filter { item in
+            guard let minutes = minutesOfDay(item.time) else { return true }
+            return minutes >= nowMinutes
+        }
+    }
+
+    /// "17:30" -> 1050; `nil` unless strictly `HH:MM` within a day.
+    static func minutesOfDay(_ hhmm: String) -> Int? {
+        let parts = hhmm.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 2, parts[0].count == 2, parts[1].count == 2,
+              parts.allSatisfy({ $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) }),
+              let h = Int(parts[0]), let m = Int(parts[1]), (0..<24).contains(h), (0..<60).contains(m)
+        else { return nil }
+        return h * 60 + m
+    }
+
+    private static func calendar(_ timeZone: TimeZone) -> Calendar {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timeZone
+        return cal
+    }
+
     /// Lock-screen line "HRV 41 · Schlaf 6:12"; missing parts are left out, `nil` if both are missing.
     public static func lockScreenLine(_ s: WidgetSummary) -> String? {
         var parts: [String] = []
