@@ -9,13 +9,13 @@ Die iOS-App `BaselineSync` bringt eine WidgetKit-Erweiterung mit (M10, Entwurf `
 | Tagesplan | groß (Satz aus dem Briefing + nächste Einträge) | Heute |
 | Readiness (Sperrbildschirm) | rund, rechteckig | Heute |
 
-Die Widgets holen etwa alle 30 Minuten `GET /widget/summary` von deinem Server (nur lesend, ohne KI-Aufruf, ADR 0009). Die letzte Antwort bleibt im App-Group-Container der App liegen; ist der Server nicht erreichbar, zeigen die Widgets diesen Stand mit „Stand HH:MM“. Antippen öffnet die App, die dann die PWA (`<Server-URL>/#heute` bzw. `/#plaene`) in Safari öffnet.
+Die Widgets holen etwa alle 30 Minuten `GET /widget/summary` von deinem Server (nur lesend, ohne KI-Aufruf, ADR 0009). Die letzte Antwort bleibt im App-Group-Container der App liegen; ist der Server nicht erreichbar, zeigen die Widgets diesen Stand mit „Stand HH:MM“. Antippen öffnet die App, die dann die PWA (`<Server-URL>/#heute` bzw. `/#plaene`) in Safari öffnet – nicht die zum Homescreen hinzugefügte PWA, denn iOS kann nicht direkt in eine Homescreen-PWA verlinken.
 
 Voraussetzung: Die iOS-App ist nach [setup-ios.md](setup-ios.md) eingerichtet und synchronisiert.
 
 ## 1. Token auf dem Server
 
-Das Widget hat ein eigenes Token `WIDGET_TOKEN` (nicht `INGEST_TOKEN`, nicht `API_TOKEN`): Es darf nur die Tageszusammenfassung lesen und lässt sich einzeln widerrufen.
+Das Widget hat ein eigenes Token `WIDGET_TOKEN` (nicht `INGEST_TOKEN`, nicht `API_TOKEN`): Es darf nur die Tageszusammenfassung lesen und lässt sich einzeln widerrufen. Es muss mindestens 32 Zeichen lang sein (`openssl rand -hex 32` liefert 64).
 
 ```bash
 openssl rand -hex 32
@@ -33,7 +33,7 @@ Danach den Container neu erstellen, damit er die neue Umgebung liest:
 docker compose -f deploy/docker-compose.yml up -d
 ```
 
-Ohne `WIDGET_TOKEN` antwortet der Endpunkt mit 503 („Widget auf dem Server nicht eingerichtet“).
+Ohne `WIDGET_TOKEN` oder mit einem kürzeren als 32 Zeichen antwortet der Endpunkt mit 503 („Widget auf dem Server nicht eingerichtet“).
 
 Prüfen im Tailnet (`read -s` liest das Token ein, ohne dass es in der Shell-History landet):
 
@@ -78,9 +78,9 @@ Bestehende Installationen: Beim ersten Start nach dem Update zieht die App die S
 |---|---|
 | „Widget-Token in der App eintragen“ | Kein Token oder keine Server-URL in der App. Token speichern, „Widgets aktualisieren“. Bleibt es dabei: App Group / Keychain Sharing bei beiden Targets prüfen (Schritt 2), sonst sieht die Erweiterung die Werte nicht. |
 | „Widget-Token abgelehnt“ (HTTP 401) | Token in der App stimmt nicht mit `WIDGET_TOKEN` überein. Neu eintragen; nach Änderung der `.env` den Container mit `up -d` neu erstellen. |
-| „Widget auf dem Server nicht eingerichtet“ (HTTP 503) | `WIDGET_TOKEN` fehlt oder ist leer in `deploy/.env`, oder der Container wurde danach nicht neu erstellt. |
+| „Widget auf dem Server nicht eingerichtet“ (HTTP 503) | `WIDGET_TOKEN` fehlt, ist leer oder kürzer als 32 Zeichen in `deploy/.env`, oder der Container wurde danach nicht neu erstellt. |
 | „Server nicht erreichbar – Tailscale an?“ | Tailscale auf dem iPhone aktivieren; `https://<tailscale-host>/health` in Safari prüfen. |
-| „Stand HH:MM“ | Daten sind älter als 3 Stunden oder der letzte Abruf ist gescheitert; angezeigt wird der zuletzt geladene Stand. iOS bestimmt den Abrufzeitpunkt selbst (Low-Power-Modus, häufiges Neuladen und ein wenig genutztes Widget bremsen). „Widgets aktualisieren“ in der App erzwingt einen neuen Versuch. |
+| „Stand HH:MM“, „Stand gestern HH:MM“ | Daten sind älter als 3 Stunden, stammen von einem früheren Tag oder der letzte Abruf ist gescheitert; angezeigt wird der zuletzt geladene Stand (bei älteren Ständen mit Datum, z. B. „Stand 3.12. 07:42“). Bereits vergangene Einträge blendet das Widget aus. iOS bestimmt den Abrufzeitpunkt selbst (Low-Power-Modus, häufiges Neuladen und ein wenig genutztes Widget bremsen). „Widgets aktualisieren“ in der App erzwingt einen neuen Versuch. |
 | „Serverfehler“ | Server-Logs prüfen (`docker compose -f deploy/docker-compose.yml logs api`); sie enthalten keine Gesundheitswerte. |
 | „App aktualisieren“ | Server liefert eine neuere `schema_version`, als die App kennt. App neu bauen. |
 | Antippen öffnet nur die App | Die App öffnet die PWA erst, wenn die Verbindung eingerichtet ist. |
