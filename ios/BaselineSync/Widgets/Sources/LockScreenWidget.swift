@@ -12,7 +12,7 @@ struct LockScreenWidget: Widget {
         StaticConfiguration(kind: Self.kind, provider: SummaryProvider()) { entry in
             LockScreenWidgetView(entry: entry)
         }
-        .configurationDisplayName("Readiness")
+        .configurationDisplayName("Readiness (Sperrbildschirm)")
         .description("Readiness, HRV, Schlaf und der nächste Eintrag auf dem Sperrbildschirm.")
         .supportedFamilies([.accessoryCircular, .accessoryRectangular])
     }
