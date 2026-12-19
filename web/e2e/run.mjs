@@ -221,7 +221,10 @@ try {
     assert(before > 0, "seed plan items");
     await page.locator("[data-done]").first().click();
     await page.waitForSelector("text=/[1-9] von \\d+/");
+    await page.click("#planEdit"); // delete buttons appear in edit mode
     await page.locator("[data-del]").first().click();
+    await page.waitForSelector('[role="dialog"]');
+    await page.click('[role="dialog"] .btn:not(.gl)');
     await page.waitForFunction((n) => document.querySelectorAll("[data-plan]").length === n - 1, before);
     await page.reload();
     await page.waitForSelector("[data-plan]");
