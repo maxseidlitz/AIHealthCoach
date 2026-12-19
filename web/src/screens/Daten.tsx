@@ -6,7 +6,7 @@ import { DELETE_PHRASE, EXPORT_URL, deleteError, isDeleteConfirmed } from "../de
 import { errorMessage } from "../errors";
 import { fmtNum, fmtTime } from "../format";
 import { useAsync, type ChatState } from "../hooks";
-import { agentLogLabel, berlinYmd, fallbackLabel, reasonLabel, relativeTime } from "../labels";
+import { agentLogLabel, berlinYmd, fallbackLabel, logReason, relativeTime } from "../labels";
 import { currentPushState, disablePush, enablePush, type PushState } from "../push";
 import { DEFAULT_QUIET_HOURS, pushTestError, pushTestMessage, validateQuietHours } from "../quiet";
 import type { AgentLogEntry, MemoryItem, QuietHours, Settings, SourceStatus } from "../types";
@@ -101,20 +101,6 @@ function SourceRow({ q }: { q: SourceStatus }): ReactNode {
       }
     />
   );
-}
-
-/** Only the `reason` of a JSON detail is shown (as a German label); other keys stay internal. */
-function logReason(detail: string | null): string {
-  if (!detail || !detail.startsWith("{")) return "";
-  try {
-    const d: unknown = JSON.parse(detail);
-    if (d && typeof d === "object" && "reason" in d && typeof (d as { reason: unknown }).reason === "string") {
-      return reasonLabel((d as { reason: string }).reason);
-    }
-  } catch {
-    /* not JSON: nothing to show */
-  }
-  return "";
 }
 
 function LogRow({ l, today }: { l: AgentLogEntry; today: string }): ReactNode {

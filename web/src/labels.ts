@@ -102,6 +102,23 @@ export const jobLabel = (job: string | null | undefined): string => lookup(JOB_L
 export const actionLabel = (action: string | null | undefined): string => lookup(ACTION_LABELS, action);
 export const reasonLabel = (reason: string | null | undefined): string => lookup(REASON_LABELS, reason);
 
+/**
+ * German text for an `agent_log.detail`: only a JSON `reason` is shown (as a German label),
+ * other keys stay internal; non-JSON or missing detail -> "".
+ */
+export function logReason(detail: string | null | undefined): string {
+  if (!detail || !detail.startsWith("{")) return "";
+  try {
+    const d: unknown = JSON.parse(detail);
+    if (d && typeof d === "object" && "reason" in d && typeof (d as { reason: unknown }).reason === "string") {
+      return reasonLabel((d as { reason: string }).reason);
+    }
+  } catch {
+    /* not JSON: nothing to show */
+  }
+  return "";
+}
+
 /** One agent_log line: "Morgen-Briefing · erledigt". */
 export function agentLogLabel(job: string | null | undefined, action: string | null | undefined): string {
   return `${jobLabel(job)} · ${actionLabel(action)}`;
@@ -157,14 +174,15 @@ export function greeting(date: Date = new Date()): string {
 /**
  * Relative time of a past instant: under 1 min "gerade eben", under 60 min "vor 12 Min",
  * same Berlin day "vor 3 h", previous Berlin day "gestern", otherwise "4.12.".
- * Slightly future values (clock skew < 1 min) count as "gerade eben"; invalid input -> "".
+ * Future values (clock skew, timestamps ahead of the device clock) count as "gerade eben";
+ * invalid input -> "".
  */
 export function relativeTime(iso: string | null | undefined, now: Date = new Date()): string {
   if (!iso) return "";
   const t = new Date(iso);
   if (Number.isNaN(t.getTime()) || Number.isNaN(now.getTime())) return "";
   const diffMin = Math.floor((now.getTime() - t.getTime()) / 60_000);
-  if (diffMin < 1 && now.getTime() - t.getTime() > -60_000) return "gerade eben";
+  if (diffMin < 1) return "gerade eben";
   if (diffMin >= 1 && diffMin < 60) return `vor ${diffMin} Min`;
   const tDay = berlinYmd(t);
   const days = dayDiff(tDay, berlinYmd(now));
@@ -188,4 +206,12 @@ export function planDayLabel(date: string, today: string | Date = new Date()): s
   if (diff === 0) return `Heute · ${DOW_SHORT[dow]} ${dm}`;
   if (diff === 1) return `Morgen · ${DOW_SHORT[dow]} ${dm}`;
   return `${DOW_LONG[dow]} ${dm}`;
+}
+
+/** Short day label "Mo 21.12." for a YYYY-MM-DD date (calendar arithmetic, no timezone shift). */
+export function shortDayLabel(date: string): string {
+  const p = parseYmd(date);
+  if (!p) return date;
+  const dow = new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay();
+  return `${DOW_SHORT[dow]} ${p.d}.${p.m}.`;
 }

@@ -5,8 +5,10 @@
 //   tools:              server/app/tools/*.py (Tool name=...)
 //   jobs:               server/app/agent/jobs.py (JOB_*), notify/dispatch.py (JOB), api/routes_export.py
 //   actions:            agent/jobs.py (Outcome actions, QUIET_ACTIONS), notify/dispatch.py, routes_export.py
-// Times are Europe/Berlin like web/src/format.ts; TZ is pinned so local-time implementations agree.
-process.env.TZ = "Europe/Berlin";
+//   reasons:            agent/jobs.py ({"reason": ...} details of skipped/waiting outcomes)
+// Expected times are Europe/Berlin semantics like web/src/format.ts. The process runs in a
+// non-Berlin zone on purpose: the labels must not depend on the device time zone.
+process.env.TZ = "America/New_York";
 
 import { describe, expect, it } from "vitest";
 import {
@@ -15,8 +17,11 @@ import {
   healthCheckLabel,
   insightLabel,
   jobLabel,
+  logReason,
   planDayLabel,
+  reasonLabel,
   relativeTime,
+  shortDayLabel,
   toolLabel,
 } from "./labels";
 
@@ -51,6 +56,7 @@ const JOBS = [
   "purge_raw",
   "notify",
   "api",
+  "mcp",
 ];
 const ACTIONS = [
   "done",
@@ -62,6 +68,18 @@ const ACTIONS = [
   "waiting",
   "already_done",
   "noop",
+];
+
+const REASONS = [
+  "too_early",
+  "no_sleep_data",
+  "error_cooldown",
+  "no_key",
+  "chat_reserve",
+  "busy",
+  "limit",
+  "quiet_hours",
+  "not_sqlite_file",
 ];
 
 const UNKNOWN = ["foo_bar_baz", "brand_new_kind_2", "x"];
@@ -79,6 +97,7 @@ const CATEGORIES: [string, (v: string) => string, string[]][] = [
   ["toolLabel", toolLabel, TOOLS],
   ["jobLabel", jobLabel, JOBS],
   ["actionLabel", actionLabel, ACTIONS],
+  ["reasonLabel", reasonLabel, REASONS],
 ];
 
 describe("R3 display names", () => {
@@ -123,6 +142,30 @@ describe("R4 greeting by Berlin time of day", () => {
   });
 });
 
+describe("timezone independence", () => {
+  it("runs under a non-Berlin device time zone", () => {
+    expect(new Date("2026-12-04T12:00:00Z").getTimezoneOffset()).toBe(300); // New York, EST
+  });
+});
+
+describe("R6 agent log reason", () => {
+  it("maps a JSON reason to a German label without underscores", () => {
+    const l = logReason('{"reason":"chat_reserve"}');
+    expect(l).toBe("Anfragen für den Chat reserviert");
+    expect(l).not.toContain("_");
+  });
+  it("unknown reason falls back neutrally", () => {
+    expect(logReason('{"reason":"new_thing"}')).toBe("New thing");
+  });
+  it("other keys, non-JSON and empty detail show nothing", () => {
+    expect(logReason('{"items":3,"job_id":"x_y"}')).toBe("");
+    expect(logReason("plain text_detail")).toBe("");
+    expect(logReason("{broken")).toBe("");
+    expect(logReason(null)).toBe("");
+    expect(logReason('{"reason":5}')).toBe("");
+  });
+});
+
 describe("R4 relativeTime", () => {
   const now = winter("15:00"); // Fr 2026-12-04 15:00 Berlin = 14:00Z
   const ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
@@ -131,6 +174,12 @@ describe("R4 relativeTime", () => {
   it("under one minute -> gerade eben", () => {
     expect(relativeTime(now.toISOString(), now)).toBe("gerade eben");
     expect(relativeTime(ago(59_000), now)).toBe("gerade eben");
+  });
+  it("any future time -> gerade eben", () => {
+    expect(relativeTime(ago(-30_000), now)).toBe("gerade eben");
+    expect(relativeTime(ago(-5 * MIN), now)).toBe("gerade eben");
+    expect(relativeTime(ago(-3 * 60 * MIN), now)).toBe("gerade eben");
+    expect(relativeTime(ago(-3 * 24 * 60 * MIN), now)).toBe("gerade eben");
   });
   it("minutes -> vor N Min", () => {
     expect(relativeTime(ago(12 * MIN), now)).toBe("vor 12 Min");
@@ -175,5 +224,15 @@ describe("R4 planDayLabel", () => {
   it("tomorrow across the DST switch (29.3.2026)", () => {
     expect(planDayLabel("2026-03-29", "2026-03-28")).toBe("Morgen · So 29.3.");
     expect(planDayLabel("2026-03-30", "2026-03-28")).toBe("Montag 30.3.");
+  });
+});
+
+describe("shortDayLabel", () => {
+  it("weekday + D.M.", () => {
+    expect(shortDayLabel("2026-12-21")).toBe("Mo 21.12.");
+    expect(shortDayLabel("2026-03-29")).toBe("So 29.3.");
+  });
+  it("invalid input is returned unchanged", () => {
+    expect(shortDayLabel("bad")).toBe("bad");
   });
 });
