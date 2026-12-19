@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { healthCheckLabel } from "../labels";
 
-/** Glass dialog: Escape closes, Tab stays inside, focus returns to the opener. */
+/** Flat dialog: Escape closes, Tab stays inside, focus returns to the opener. */
 export function Dialog({
   titleId,
   onClose,
@@ -44,7 +45,7 @@ export function Dialog({
   }, []);
   return (
     <div className="ovl on" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-      <div className="g card" ref={box} style={{ width: "min(420px,100%)", textAlign: "center" }}>
+      <div className="g card dlg" ref={box}>
         {children}
       </div>
     </div>
@@ -66,10 +67,8 @@ export function Confirm({
 }): ReactNode {
   return (
     <Dialog titleId="cfT" onClose={onClose}>
-      <h1 id="cfT" style={{ fontSize: 22 }}>
-        {title}
-      </h1>
-      <div style={{ fontSize: 14, color: "var(--mut)" }}>{text}</div>
+      <h1 id="cfT">{title}</h1>
+      <div className="txt">{text}</div>
       <div className="row" style={{ justifyContent: "center", flexWrap: "wrap" }}>
         <button className="btn" onClick={onConfirm}>
           {confirmLabel}
@@ -128,11 +127,11 @@ export function HealthCheckOverlay({
     <Dialog titleId="ovlT" onClose={close}>
       {phase === "done" ? (
         <>
-          <div className="lbl">Messung abgeschlossen</div>
-          <h1 id="ovlT" style={{ fontSize: 24 }}>
+          <div className="mini">Messung abgeschlossen</div>
+          <h1 id="ovlT">
             Danke
           </h1>
-          <div style={{ fontSize: 15 }}>
+          <div className="txt">
             Sobald deine Apple Watch den nächsten HRV-Wert synchronisiert hat, erscheint das Ergebnis auf „Heute“.
           </div>
           <div className="row" style={{ justifyContent: "center" }}>
@@ -143,8 +142,8 @@ export function HealthCheckOverlay({
         </>
       ) : phase === "error" ? (
         <>
-          <div className="lbl">Health-Check</div>
-          <h1 id="ovlT" style={{ fontSize: 24 }}>
+          <div className="mini">Health-Check</div>
+          <h1 id="ovlT">
             Nicht gespeichert
           </h1>
           <div className="err">Die Messung konnte nicht gespeichert werden. Bitte später erneut versuchen.</div>
@@ -156,11 +155,11 @@ export function HealthCheckOverlay({
         </>
       ) : (
         <>
-          <div className="lbl">Health-Check · Apple Watch</div>
-          <h1 id="ovlT" style={{ fontSize: 24 }}>
-            1-Min-Atmung
+          <div className="mini">Health-Check · Apple Watch</div>
+          <h1 id="ovlT">
+            {healthCheckLabel("breathing_1min")}
           </h1>
-          {reason && <div style={{ fontSize: 14, color: "var(--mut)" }}>{reason}</div>}
+          {reason && <div className="lbl">{reason}</div>}
           <div className={running ? "run" : ""}>
             <div className="breath" id="bc" aria-live="off">
               {phase === "intro" ? total : Math.max(0, left)} s

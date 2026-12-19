@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { ApiError, api } from "../api";
+import { Icon } from "../components/Common";
 
 export function loginErrorMessage(e: unknown): string {
   if (e instanceof ApiError) {
@@ -32,9 +33,14 @@ export function Login({ onDone }: { onDone: () => void }): ReactNode {
   return (
     <div className="login">
       <form className="g card" onSubmit={(e) => void submit(e)} aria-labelledby="lt">
-        <div className="lbl">Baseline Health-Coach</div>
+        <div className="brand">
+          <span className="mark">
+            <Icon name="activity" size={18} />
+          </span>
+          Baseline Health-Coach
+        </div>
         <h1 id="lt">Anmelden</h1>
-        <label className="lbl" htmlFor="pw">Passwort</label>
+        <label className="mini" htmlFor="pw">Passwort</label>
         <input id="pw" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus />
         {err && <div className="err" role="alert" id="login-err">{err}</div>}
         <button className="btn" id="login-btn" disabled={busy || !pw}>Anmelden</button>
