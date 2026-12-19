@@ -114,9 +114,27 @@ describe("R2 text contrast >= 4.5:1 (spec values)", () => {
   it("inactive tab #8B95A3 on tab background #0F151E", () => {
     expect(contrast(TAB_INACTIVE, TAB_BG)).toBeGreaterThanOrEqual(4.5);
   });
+  // Tool status lines in the chat use --tab-ink on the page background.
+  it("--tab-ink #8B95A3 on --bg", () => {
+    expect(contrast(TAB_INACTIVE, REQUIRED["--bg"] ?? "")).toBeGreaterThanOrEqual(4.5);
+  });
+  for (const bg of ["--bg", "--card"] as const) {
+    it(`--danger on ${bg}`, () => {
+      expect(contrast(REQUIRED["--danger"] ?? "", REQUIRED[bg] ?? "")).toBeGreaterThanOrEqual(4.5);
+    });
+  }
 });
 
 describe("R2 text contrast >= 4.5:1 (values actually in styles.css)", () => {
+  it("--tab-ink on --bg", () => {
+    expect(tokens["--tab-ink"], "--tab-ink missing").toBeDefined();
+    expect(contrast(tokens["--tab-ink"] ?? "", tokens["--bg"] ?? "")).toBeGreaterThanOrEqual(4.5);
+  });
+  for (const bg of ["--bg", "--card"] as const) {
+    it(`--danger on ${bg}`, () => {
+      expect(contrast(tokens["--danger"] ?? "", tokens[bg] ?? "")).toBeGreaterThanOrEqual(4.5);
+    });
+  }
   const TEXT = ["--ink", "--ink2", "--mut", "--teal", "--ind", "--amber"] as const;
   const SURFACES = ["--bg", "--card", "--card2"] as const;
   for (const fg of TEXT) {
