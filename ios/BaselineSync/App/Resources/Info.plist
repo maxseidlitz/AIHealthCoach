@@ -37,6 +37,24 @@
 	<array>
 		<string>app.baseline.sync.refresh</string>
 	</array>
+	<!-- Widget taps open baseline://open?view=… (docs/setup-widgets.md).
+	     https://developer.apple.com/documentation/xcode/defining-a-custom-url-scheme-for-your-app -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER).widgets</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>baseline</string>
+			</array>
+		</dict>
+	</array>
+	<!-- Shared with the widget extension; values come from project.yml (BASELINE_APP_GROUP, BASELINE_KEYCHAIN_GROUP). -->
+	<key>BaselineAppGroup</key>
+	<string>$(BASELINE_APP_GROUP)</string>
+	<key>BaselineKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)$(BASELINE_KEYCHAIN_GROUP)</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

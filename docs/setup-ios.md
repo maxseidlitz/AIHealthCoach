@@ -2,6 +2,8 @@
 
 Die App `BaselineSync` liest HRV, Ruhepuls, Schlaf, Workouts und Schritte aus Apple Health und schickt Änderungen (Deltas) per `POST /ingest/ios` an deinen Server. Sie hat bewusst nur zwei Bildschirme: Einrichtung und Status.
 
+Homescreen- und Sperrbildschirm-Widgets (M10) richtest du danach mit [setup-widgets.md](setup-widgets.md) ein.
+
 ## Voraussetzungen
 
 - Mac mit Xcode 16 oder neuer (iOS 18 SDK) und [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`
@@ -60,7 +62,7 @@ Hinweis: iOS verrät einer App nicht, ob Lesezugriff verweigert wurde; ohne Bere
 | „Health-Zugriff fehlgeschlagen“ | Berechtigungen prüfen, Gerät entsperren. |
 | Nie ein Sync | Entitlement/Signing prüfen (Xcode meldet fehlende Capability), Bundle-ID eindeutig? |
 
-Zurücksetzen: „Verbindung zurücksetzen“ löscht URL, Token, Anchors und Status. Beim nächsten Einrichten werden wieder die letzten 60 Tage gesendet; Duplikate vermeidet der Server über die HealthKit-UUID.
+Zurücksetzen: „Verbindung zurücksetzen“ löscht URL, Token, Anchors und Status (und Widget-Token samt Widget-Stand). Beim nächsten Einrichten werden wieder die letzten 60 Tage gesendet; Duplikate vermeidet der Server über die HealthKit-UUID.
 
 ## Datenschutz
 

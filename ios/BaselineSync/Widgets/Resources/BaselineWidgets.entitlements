@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Same App Group as the app (server URL, widget snapshot).
+	     https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.application-groups -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>$(BASELINE_APP_GROUP)</string>
+	</array>
+	<!-- Only the shared group: the extension reads the widget token, never the ingest token.
+	     https://developer.apple.com/documentation/bundleresources/entitlements/keychain-access-groups -->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)$(BASELINE_KEYCHAIN_GROUP)</string>
+	</array>
+</dict>
+</plist>

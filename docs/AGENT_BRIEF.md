@@ -199,6 +199,7 @@ Bewusst klein – **keine zweite UI der PWA**:
 - Hintergrund-Sync wie in 7.2, Retry mit Backoff, Status-Screen (letzter Sync je Typ, Fehler).
 - Optional: Watch-Atemsitzung kann nicht per Code gestartet werden – stattdessen lokale Notification „Öffne Achtsamkeit auf der Watch“, wenn ein Health-Check fällig ist.
 - Voraussetzung: Apple Developer Program (Max legt es an). Bis dahin nur Simulator/Build-Fähigkeit sicherstellen.
+- Widgets (M10, Max 2026-12-19): WidgetKit-Erweiterung `BaselineWidgets` mit Homescreen- und Sperrbildschirm-Widgets nach `docs/design/2026-12-redesign/Widgets.png`. Sie zeigen nur eine Zusammenfassung des Tages (Daten über `GET /widget/summary`, eigenes `WIDGET_TOKEN`, ADR 0009) und öffnen beim Antippen die PWA – die App bleibt damit „keine zweite UI der PWA“. Server-URL und letzter Stand liegen in einer App Group, das Widget-Token im Keychain mit geteilter Access Group. Einrichtung: `docs/setup-widgets.md`.
 
 ### 12.3 MCP
 - `/mcp` (Streamable HTTP, Bearer-Token `MCP_TOKEN`) + `python -m app.mcp_server --stdio`.
@@ -232,6 +233,7 @@ Arbeite strikt in dieser Reihenfolge. Nach jedem Meilenstein: Tests grün, READM
 | M7 | iOS-Sync-App | Builds im Simulator; auf Gerät (sobald Developer-Account da) kommen neue HRV-Werte innerhalb ~1 h im Server an |
 | M8 | Härtung | Backup/Restore getestet, Export/Löschen, Doku `docs/setup-*.md` vollständig |
 | M9 | Ruhigeres Design der PWA (Max, 2026-12-19) | Alle Screens nach `docs/design/2026-12-redesign/`, Tab-Leiste angedockt, keine Rohbezeichner sichtbar, alle Flows grün (`docs/loop/m9-plan.md`) |
+| M10 | Homescreen-Widgets in der iOS-App | Widgets nach docs/design/2026-12-redesign/Widgets.png, Daten über GET /widget/summary; CI baut App + Erweiterung; Gerät manuell offen |
 
 ## 16. Arbeitsregeln für dich
 

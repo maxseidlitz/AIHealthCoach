@@ -4,6 +4,7 @@ import SwiftUI
 struct StatusView: View {
     @ObservedObject var model: AppModel
     @State private var confirmReset = false
+    @State private var widgetToken = ""
 
     var body: some View {
         NavigationStack {
@@ -13,6 +14,7 @@ struct StatusView: View {
                         row(stream)
                     }
                 }
+                widgetSection
                 Section {
                     Button(model.isSyncing ? "Synchronisiere …" : "Jetzt synchronisieren") {
                         Task { await model.syncNow() }
@@ -24,6 +26,35 @@ struct StatusView: View {
             .navigationTitle("Baseline Sync")
             .confirmationDialog("Server-Daten und Sync-Stand löschen?", isPresented: $confirmReset) {
                 Button("Zurücksetzen", role: .destructive) { model.reset() }
+            }
+        }
+    }
+
+    /// Widget token (ADR 0009, docs/setup-widgets.md). The token is never shown again after saving.
+    private var widgetSection: some View {
+        Section {
+            Text(model.hasWidgetToken ? "Widget-Token ist gespeichert." : "Noch kein Widget-Token eingetragen.")
+                .foregroundStyle(.secondary)
+            SecureField("WIDGET_TOKEN", text: $widgetToken)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button("Widget-Token speichern") {
+                if model.saveWidgetToken(widgetToken) { widgetToken = "" }
+            }
+            .disabled(widgetToken.isEmpty)
+            Button("Widgets aktualisieren") { model.reloadWidgets() }
+                .disabled(!model.hasWidgetToken)
+            if model.hasWidgetToken {
+                Button("Widget-Token entfernen", role: .destructive) { model.removeWidgetToken() }
+            }
+        } header: {
+            Text("Widgets")
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                if let message = model.widgetMessage {
+                    Text(message)
+                }
+                Text("Token aus WIDGET_TOKEN der Server-.env. Die Widgets holen ihre Daten direkt vom Server – dafür muss Tailscale auf dem iPhone aktiv sein.")
             }
         }
     }
