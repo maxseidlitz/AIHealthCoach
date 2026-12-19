@@ -11,8 +11,8 @@
 | M6 Agent-Jobs + Push | merged | claude/m6-agent | #7 | 2 |
 | M7 iOS-Sync-App | merged | claude/m7-ios | #8 | 2 |
 | M8 Härtung | merged | claude/m8-hardening | #9 | 1 |
-| M9 Ruhigeres Design (PWA) | review_ready | claude/project-thread-ojqrhh | PR offen | 2 |
-| M10 Homescreen-Widgets (iOS) | geplant | – | – | 0 |
+| M9 Ruhigeres Design (PWA) | merged | claude/project-thread-ojqrhh | #29 | 2 |
+| M10 Homescreen-Widgets (iOS) | in_progress | claude/project-thread-ojqrhh | – | 0 |
 
 ## Aktuelle Phase
 M0–M8 und Ollama-Anbindung (#19) gemergt. 2026-12-19: M9 (Redesign PWA nach docs/design/2026-12-redesign/) in Arbeit, Plan docs/loop/m9-plan.md. Danach M10 (Widgets in der iOS-App, Entwurf Widgets.png).
