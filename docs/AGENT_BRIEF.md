@@ -1,7 +1,7 @@
 # Auftrag an den Coding Agent: „Baseline“ – persönlicher Health-Coach
 
 > Lies dieses Dokument vollständig, bevor du Code schreibst. Es ist die verbindliche Spezifikation.
-> UI-Referenz: `docs/prototype/index.html` (klickbarer Prototyp, Design und Verhalten übernehmen).
+> UI-Referenz: Aussehen nach `docs/design/2026-12-redesign/` (seit M9, ADR 0008); Verhalten und Flows nach `docs/prototype/index.html` (klickbarer Prototyp).
 > Planungsdokument mit Hintergrund: `docs/Health-Coach-App-Plan.md`.
 
 ---
@@ -22,7 +22,7 @@ Baue eine selbst gehostete Software für **einen Nutzer** (Max), die Apple-Healt
 |---|---|
 | Datenquelle | **Beides parallel:** (a) App „Health Auto Export“ pusht per REST an den Server, (b) eigene schlanke iOS-Sync-App (SwiftUI + HealthKit) als zweite Quelle. Beide schreiben ins selbe Datenmodell. |
 | Server-Host | **ZimaBoard** (ZimaOS, Docker), erreichbar nur über **Tailscale**. Ressourcen sind knapp: kein Postgres, kein lokales LLM, schlanke Images. |
-| Frontend | **Web-App/PWA**, installierbar auf dem iPhone-Homescreen, Design aus dem Prototyp (Liquid Glass, dunkel). |
+| Frontend | **Web-App/PWA**, installierbar auf dem iPhone-Homescreen, ruhiges flaches Dunkel-Design nach `docs/design/2026-12-redesign/` (bis M8: Liquid Glass aus dem Prototyp). |
 | KI | **Claude API** (Anthropic Messages API mit Tool Use, Streaming). |
 | Push | Web Push (VAPID) an die installierte PWA; Fallback **ntfy** (selbst gehostet). |
 | Kalender | iCloud-Kalender per **CalDAV** (app-spezifisches Passwort). Später optional EventKit über die iOS-App. |
@@ -186,7 +186,7 @@ Quiet Hours (Default 22:00–07:00): keine Pushes. Alles, was der Agent tut, lan
 ## 12. Clients
 
 ### 12.1 PWA (`web/`)
-Screens exakt wie im Prototyp: **Heute, Trends, Coach, Pläne, Daten**, plus Health-Check-Overlay (Atemkreis, 60 s; Ergebnis = nächster HRV-Wert, der danach per Sync eingeht – bis dahin Status „wartet auf Watch-Daten“).
+Screens **Heute, Trends, Coach, Pläne, Daten** mit Flows wie im Prototyp und Aussehen nach `docs/design/2026-12-redesign/` (M9), plus Health-Check-Overlay (Atemkreis, 60 s; Ergebnis = nächster HRV-Wert, der danach per Sync eingeht – bis dahin Status „wartet auf Watch-Daten“).
 - Daten nur über `/api/*`; kein Business-Logik-Duplikat im Frontend.
 - Login: ein Passwort (Argon2-Hash in ENV) → HttpOnly-Session-Cookie, 30 Tage.
 - Web-Push-Opt-in-Button auf „Daten“; Hinweis, dass iOS Push nur für auf dem Homescreen installierte PWAs erlaubt.
@@ -231,6 +231,8 @@ Arbeite strikt in dieser Reihenfolge. Nach jedem Meilenstein: Tests grün, READM
 | M6 | Agent-Jobs + Push (Web Push, ntfy) | Morgen-Briefing und `hrv_streak`-Hinweis kommen als Push an; Quiet Hours greifen |
 | M7 | iOS-Sync-App | Builds im Simulator; auf Gerät (sobald Developer-Account da) kommen neue HRV-Werte innerhalb ~1 h im Server an |
 | M8 | Härtung | Backup/Restore getestet, Export/Löschen, Doku `docs/setup-*.md` vollständig |
+| M9 | Ruhigeres Design der PWA (Max, 2026-12-19) | Alle Screens nach `docs/design/2026-12-redesign/`, Tab-Leiste angedockt, keine Rohbezeichner sichtbar, alle Flows grün (`docs/loop/m9-plan.md`) |
+| M10 | Homescreen-Widgets in der iOS-App | Widgets nach `docs/design/2026-12-redesign/Widgets.png`, Daten über Lese-Endpunkt; Gerät manuell offen |
 
 ## 16. Arbeitsregeln für dich
 

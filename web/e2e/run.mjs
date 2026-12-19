@@ -261,6 +261,33 @@ try {
     await snap("08-daten");
   });
 
+  // M9 R5/R6: the docked tab bar never covers content, and no screen shows raw identifiers.
+  await step("layout: tab bar docked, nothing hidden under it, no raw identifiers", async () => {
+    for (const v of ["heute", "trends", "coach", "plaene", "daten"]) {
+      await tab(v);
+      await page.waitForTimeout(400);
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await page.waitForTimeout(150);
+      const r = await page.evaluate(() => {
+        const bar = document.querySelector("#tabs").getBoundingClientRect();
+        const docked = Math.abs(bar.bottom - window.innerHeight) < 2 && bar.left <= 0 && bar.right >= window.innerWidth - 1;
+        // Last laid-out element of the screen content (the coach composer dock is fixed above the bar by design).
+        const els = [...document.querySelectorAll("#app *")].filter((e) => {
+          const s = getComputedStyle(e);
+          return e.getClientRects().length > 0 && s.position !== "fixed" && !e.closest(".dock");
+        });
+        const bottom = Math.max(...els.map((e) => e.getBoundingClientRect().bottom));
+        const dock = document.querySelector(".dock");
+        const limit = dock ? dock.getBoundingClientRect().top : bar.top;
+        const raw = (document.querySelector("#app").innerText.match(/\b[a-z]+_[a-z0-9_]+\b/g) ?? []).slice(0, 5);
+        return { docked, bottom, limit, raw };
+      });
+      assert(r.docked, `${v}: tab bar not docked to the bottom`);
+      assert(r.bottom <= r.limit + 1, `${v}: content bottom ${r.bottom} is under the bar/dock at ${r.limit}`);
+      assert(r.raw.length === 0, `${v}: raw identifiers visible: ${r.raw.join(", ")}`);
+    }
+  });
+
   await step("daten: export download, delete-all dialog needs the exact phrase", async () => {
     await tab("daten");
     await page.waitForSelector("#exportBtn");
