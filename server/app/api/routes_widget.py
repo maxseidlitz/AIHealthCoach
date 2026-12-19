@@ -108,19 +108,20 @@ def _next_items(
 ) -> list[dict[str, Any]]:
     """Open plan items and open health checks of today from ``now`` on, by time, at most 3.
 
-    Plan items without a time are still due today and come last (``time: null``). Health
-    checks already performed (waiting for watch data) are not "next" any more.
+    Plan items without a time have no place on the timeline and are left out (the contract
+    has ``time`` as ``HH:MM``; they still count in ``plan``). Health checks already performed
+    (waiting for watch data) are not "next" any more.
     """
     zone = tz()
     local_now = now.astimezone(zone)
     cutoff = time(local_now.hour, local_now.minute)
-    keyed: list[tuple[tuple[int, str, int], dict[str, Any]]] = []
+    keyed: list[tuple[tuple[str, int], dict[str, Any]]] = []
     for p in plan:
-        if p.done or (p.time is not None and p.time < cutoff):
+        if p.done or p.time is None or p.time < cutoff:
             continue
-        hhmm = p.time.strftime("%H:%M") if p.time is not None else None
+        hhmm = p.time.strftime("%H:%M")
         item = {"time": hhmm, "title": p.title, "kind": "plan", "type": p.type.lower()}
-        keyed.append(((0 if hhmm else 1, hhmm or "", 0), item))
+        keyed.append(((hhmm, 0), item))
     for c in checks:
         if c["status"] != "open" or c["performed_at"] is not None:
             continue
@@ -134,7 +135,7 @@ def _next_items(
             "kind": "health_check",
             "type": "wellness",
         }
-        keyed.append(((0, hhmm, 1), item))
+        keyed.append(((hhmm, 1), item))
     keyed.sort(key=lambda pair: pair[0])
     return [item for _, item in keyed[:MAX_NEXT]]
 
