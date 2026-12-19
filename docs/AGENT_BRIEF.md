@@ -232,7 +232,6 @@ Arbeite strikt in dieser Reihenfolge. Nach jedem Meilenstein: Tests grün, READM
 | M7 | iOS-Sync-App | Builds im Simulator; auf Gerät (sobald Developer-Account da) kommen neue HRV-Werte innerhalb ~1 h im Server an |
 | M8 | Härtung | Backup/Restore getestet, Export/Löschen, Doku `docs/setup-*.md` vollständig |
 | M9 | Ruhigeres Design der PWA (Max, 2026-12-19) | Alle Screens nach `docs/design/2026-12-redesign/`, Tab-Leiste angedockt, keine Rohbezeichner sichtbar, alle Flows grün (`docs/loop/m9-plan.md`) |
-| M10 | Homescreen-Widgets in der iOS-App | Widgets nach `docs/design/2026-12-redesign/Widgets.png`, Daten über Lese-Endpunkt; Gerät manuell offen |
 
 ## 16. Arbeitsregeln für dich
 
