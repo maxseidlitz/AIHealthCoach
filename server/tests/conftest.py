@@ -46,6 +46,7 @@ SETTINGS_ENV_VARS = (
     "NTFY_TOKEN",
     "LOG_LEVEL",
     "SCHEDULER_ENABLED",
+    "WIDGET_TOKEN",
 )
 
 

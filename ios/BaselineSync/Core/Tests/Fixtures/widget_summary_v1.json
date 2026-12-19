@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-04T06:42:00Z",
+  "date": "2026-12-04",
+  "data_state": "ok",
+  "readiness": 26,
+  "readiness_label": "low",
+  "hrv_ms": 41, "hrv_baseline": 49,
+  "rhr": 58, "rhr_baseline": 55,
+  "sleep_h": 6.2, "sleep_baseline_h": 7.25,
+  "brief_line": "Heute locker bleiben: Zone-2-Lauf statt Intervallen.",
+  "plan": {"done": 1, "total": 2},
+  "next": [
+    {"time": "17:30", "title": "Lockerer Lauf, Zone 2", "kind": "plan", "type": "training"},
+    {"time": "18:15", "title": "1 Min Atmung", "kind": "health_check", "type": "wellness"}
+  ]
+}
