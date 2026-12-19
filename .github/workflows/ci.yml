@@ -27,7 +27,7 @@ jobs:
       - name: Install Python 3.12
         run: uv python install 3.12
       # https://github.com/actions/setup-node (npm cache keyed on web/package-lock.json)
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm
